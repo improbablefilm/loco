@@ -74,6 +74,20 @@ function buildUpstreamRequest(url) {
     };
   }
 
+  if (target === "adsb_lol") {
+    const lat = Number(sp.get("lat"));
+    const lon = Number(sp.get("lon"));
+    const dist = Math.max(1, Math.min(50, Math.round(Number(sp.get("dist") || 15))));
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      throw new Error("Invalid coordinates for ADS-B query");
+    }
+    return {
+      url: `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
+      ttl: 10,
+      accept: "application/json",
+    };
+  }
+
   if (target === "adsb_fi") {
     const lat = Number(sp.get("lat"));
     const lon = Number(sp.get("lon"));

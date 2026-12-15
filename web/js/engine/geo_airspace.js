@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=80";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=80";
+import * as db from "../db.js?v=81";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=81";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
@@ -510,71 +510,86 @@ export async function queryFaaAirspace(lat, lon, radiusDeg = 0.25) {
 }
 
 // =========================================================================
-// Live ADS-B Traffic (opendata.adsb.fi via Proxy + OpenSky direct fallback)
+// Live ADS-B Traffic (api.adsb.lol + opendata.adsb.fi via Proxy + OpenSky direct fallback)
 // =========================================================================
 
-function computeThreat(distanceNm, altBaroFt, verticalRateFpm) {
-  if (distanceNm <= 2.0 && (altBaroFt === null || altBaroFt <= 1500)) {
-    return { threat: "HIGH", score: 1 };
-  }
-  if (distanceNm <= 5.0 && (altBaroFt === null || altBaroFt <= 2500)) {
-    return { threat: "LOW_ALT_CAUTION", score: 2 };
-  }
-  if (distanceNm <= 5.0 && verticalRateFpm !== null && verticalRateFpm < -400 && (altBaroFt || 9999) <= 4500) {
-    return { threat: "DESCENDING_NEAR", score: 2 };
-  }
-  if (distanceNm <= 8.0 && (altBaroFt === null || altBaroFt <= 3500)) {
-    return { threat: "MODERATE", score: 3 };
-  }
-  return { threat: "ADVISORY", score: 4 };
+function flightawareUrl(callsign, registration) {
+  const ident = String(callsign || registration || "").trim().toUpperCase();
+  return ident ? `https://www.flightaware.com/live/flight/${encodeURIComponent(ident)}` : null;
 }
 
-function normalizeAdsbFiAircraft(item, refLat, refLon) {
+function computeThreat(airborne, altFt, distanceNm, isHeli) {
+  if (!airborne) return "LOW";
+  if ((altFt !== null && altFt <= 1500 && distanceNm <= 5.0) || (isHeli && distanceNm <= 5.0)) {
+    return "HIGH";
+  }
+  if (altFt !== null && altFt <= 3000 && distanceNm <= 10.0) {
+    return "MEDIUM";
+  }
+  return "LOW";
+}
+
+function normalizeAdsbV2Aircraft(item, refLat, refLon) {
   const acLat = item?.lat;
   const acLon = item?.lon;
   if (acLat === null || acLat === undefined || acLon === null || acLon === undefined) return null;
   const fLat = Number(acLat);
   const fLon = Number(acLon);
-  const distNm = haversineNm(refLat, refLon, fLat, fLon);
-  const bearing = compassBearingDeg(refLat, refLon, fLat, fLon);
-  const card = bearingCardinal(bearing);
 
-  let altRaw = item.alt_baro;
-  if (altRaw === "ground" || altRaw === null || altRaw === undefined) {
-    if (altRaw === "ground") return null;
-    altRaw = item.alt_geom;
-  }
+  const altRaw = item.alt_baro;
+  let onGround = false;
   let altFt = null;
-  if (altRaw !== null && altRaw !== undefined) {
-    const n = Number(altRaw);
-    if (Number.isFinite(n)) altFt = Math.round(n);
+  if (typeof altRaw === "string" && altRaw.trim().toLowerCase() === "ground") {
+    onGround = true;
+    altFt = 0;
+  } else if (typeof altRaw === "number" && Number.isFinite(altRaw)) {
+    altFt = Math.round(altRaw);
+    if (altFt <= 50 && Number(item.gs || 0) < 35) onGround = true;
+  } else if (typeof item.alt_geom === "number" && Number.isFinite(item.alt_geom)) {
+    altFt = Math.round(item.alt_geom);
   }
   if (altFt !== null && altFt > 18000) return null;
 
-  const gs = Number.isFinite(Number(item.gs)) ? Math.round(Number(item.gs)) : null;
-  const track = Number.isFinite(Number(item.track)) ? Math.round(Number(item.track)) : null;
-  const vrate = Number.isFinite(Number(item.baro_rate)) ? Math.round(Number(item.baro_rate)) : null;
+  const callsign = String(item.flight || "").trim().toUpperCase();
+  const reg = String(item.r || "").trim().toUpperCase();
+  const category = String(item.category || "").trim().toUpperCase();
+  const desc = String(item.desc || "").trim();
+  const typeCode = String(item.t || "").trim().toUpperCase();
+  const isHeli =
+    category === "A7" ||
+    ["HELI", "ROTOR", "BELL", "ROBINSON", "SIKORSKY", "AIRBUS H"].some((w) => desc.toUpperCase().includes(w)) ||
+    ["H60", "B407", "R44", "R22", "EC35", "EC45", "AS35", "A109", "AW139", "S76"].some((p) => typeCode.startsWith(p));
 
-  const { threat, score } = computeThreat(distNm, altFt, vrate);
-  const callsign = String(item.flight || item.r || item.hex || "UNKNOWN").trim();
+  const distNm = Math.round(haversineNm(refLat, refLon, fLat, fLon) * 100) / 100;
+  const bearing = compassBearingDeg(refLat, refLon, fLat, fLon);
+  const card = bearingCardinal(bearing);
+  const gs = Number.isFinite(Number(item.gs)) ? Math.round(Number(item.gs)) : null;
+  const track = Number.isFinite(Number(item.track)) ? Math.round(Number(item.track) * 10) / 10 : null;
+  const vrate = Number.isFinite(Number(item.baro_rate)) ? Math.round(Number(item.baro_rate)) : null;
+  const airborne = !onGround;
 
   return {
-    hex: String(item.hex || "").toUpperCase(),
-    callsign,
-    registration: item.r || "",
-    aircraft_type: item.t || "",
-    lat: Math.round(fLat * 100000) / 100000,
-    lon: Math.round(fLon * 100000) / 100000,
+    hex: String(item.hex || "").trim().toLowerCase(),
+    callsign: callsign || reg || String(item.hex || "UNKNOWN").toUpperCase(),
+    registration: reg,
+    type_code: typeCode,
+    description: desc,
+    operator: String(item.ownOp || "").trim(),
+    category,
+    is_helicopter: isHeli,
+    on_ground: onGround,
     alt_ft: altFt,
-    gs_kt: gs,
+    speed_kt: gs,
     track_deg: track,
     vrate_fpm: vrate,
-    squawk: item.squawk || "",
-    distance_nm: Math.round(distNm * 100) / 100,
-    bearing_deg: Math.round(bearing),
-    cardinal: card,
-    threat,
-    threat_score: score,
+    squawk: String(item.squawk || "").trim(),
+    lat: Math.round(fLat * 100000) / 100000,
+    lon: Math.round(fLon * 100000) / 100000,
+    distance_nm: distNm,
+    bearing_deg: Math.round(bearing * 10) / 10,
+    bearing_cardinal: card,
+    threat_level: computeThreat(airborne, altFt, distNm, isHeli),
+    flightaware_url: flightawareUrl(callsign, reg),
   };
 }
 
@@ -582,62 +597,73 @@ function normalizeOpenskyState(st, refLat, refLon) {
   if (!Array.isArray(st) || st.length < 11) return null;
   const acLon = st[5];
   const acLat = st[6];
-  if (acLat === null || acLat === undefined || acLon === null || acLon === undefined || st[8]) return null;
+  if (acLat === null || acLat === undefined || acLon === null || acLon === undefined) return null;
   const fLat = Number(acLat);
   const fLon = Number(acLon);
+  const onGround = Boolean(st[8]);
   const altM = st[7] !== null && st[7] !== undefined ? st[7] : st[13];
-  const altFt = altM !== null && altM !== undefined ? Math.round(Number(altM) * 3.28084) : null;
+  const altFt = onGround ? 0 : altM !== null && altM !== undefined ? Math.round(Number(altM) * 3.28084) : null;
   if (altFt !== null && altFt > 18000) return null;
 
-  const distNm = haversineNm(refLat, refLon, fLat, fLon);
+  const callsign = String(st[1] || "").trim().toUpperCase();
+  const hexCode = String(st[0] || "").trim().toLowerCase();
+  const distNm = Math.round(haversineNm(refLat, refLon, fLat, fLon) * 100) / 100;
   const bearing = compassBearingDeg(refLat, refLon, fLat, fLon);
   const card = bearingCardinal(bearing);
   const gs = st[9] !== null && st[9] !== undefined ? Math.round(Number(st[9]) * 1.94384) : null;
-  const track = st[10] !== null && st[10] !== undefined ? Math.round(Number(st[10])) : null;
+  const track = st[10] !== null && st[10] !== undefined ? Math.round(Number(st[10]) * 10) / 10 : null;
   const vrate = st[11] !== null && st[11] !== undefined ? Math.round(Number(st[11]) * 196.85) : null;
+  const airborne = !onGround;
 
-  const { threat, score } = computeThreat(distNm, altFt, vrate);
   return {
-    hex: String(st[0] || "").toUpperCase(),
-    callsign: String(st[1] || st[0] || "UNKNOWN").trim(),
+    hex: hexCode,
+    callsign: callsign || hexCode.toUpperCase() || "UNKNOWN",
     registration: "",
-    aircraft_type: "",
-    lat: Math.round(fLat * 100000) / 100000,
-    lon: Math.round(fLon * 100000) / 100000,
+    type_code: "",
+    description: "",
+    operator: "",
+    category: "",
+    is_helicopter: false,
+    on_ground: onGround,
     alt_ft: altFt,
-    gs_kt: gs,
+    speed_kt: gs,
     track_deg: track,
     vrate_fpm: vrate,
-    squawk: st[14] || "",
-    distance_nm: Math.round(distNm * 100) / 100,
-    bearing_deg: Math.round(bearing),
-    cardinal: card,
-    threat,
-    threat_score: score,
+    squawk: String(st[14] || "").trim(),
+    lat: Math.round(fLat * 100000) / 100000,
+    lon: Math.round(fLon * 100000) / 100000,
+    distance_nm: distNm,
+    bearing_deg: Math.round(bearing * 10) / 10,
+    bearing_cardinal: card,
+    threat_level: computeThreat(airborne, altFt, distNm, false),
+    flightaware_url: flightawareUrl(callsign, ""),
   };
 }
 
-function summarizeTraffic(aircraftList, radiusNm, provider, status = "ok", error = null) {
+function summarizeTraffic(aircraftList, radiusNm, sourceName, status = "ok", error = null) {
+  const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
   const filtered = aircraftList
     .filter((a) => a.distance_nm <= radiusNm)
-    .sort((a, b) => a.threat_score - b.threat_score || a.distance_nm - b.distance_nm)
+    .sort((a, b) => (a.on_ground ? 1 : 0) - (b.on_ground ? 1 : 0) || (rank[a.threat_level] ?? 9) - (rank[b.threat_level] ?? 9) || a.distance_nm - b.distance_nm)
     .slice(0, 60);
 
-  const highCount = filtered.filter((a) => a.threat === "HIGH" || a.threat === "LOW_ALT_CAUTION").length;
-  const lowAltCount = filtered.filter((a) => a.alt_ft !== null && a.alt_ft <= 2000).length;
+  const airborne = filtered.filter((a) => !a.on_ground);
+  const lowAlt = airborne.filter((a) => a.alt_ft !== null && a.alt_ft <= 2000);
+  const helis = filtered.filter((a) => a.is_helicopter);
 
   return {
     status,
-    provider,
-    radius_nm: radiusNm,
-    total_contacts: filtered.length,
-    high_or_low_alt_alerts: highCount,
-    low_alt_count: lowAltCount,
-    nearest_contact: filtered[0] || null,
-    aircraft: filtered,
     error,
-    flightaware_url: "https://www.flightaware.com/live/",
+    source: sourceName,
     fetched_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    radius_nm: radiusNm,
+    total_count: filtered.length,
+    airborne_count: airborne.length,
+    low_alt_count: lowAlt.length,
+    helicopter_count: helis.length,
+    nearest_airborne_nm: airborne.length ? airborne[0].distance_nm : null,
+    flightaware_live_url: "https://www.flightaware.com/live/",
+    aircraft: filtered,
   };
 }
 
@@ -662,25 +688,30 @@ export async function fetchLiveTraffic({ lat, lon, radiusNm = 15.0 }) {
   }
 
   const errors = [];
-  // 1. Primary via Cloudflare Pages Function CORS relay
-  try {
-    const proxyUrl = `/api/proxy?target=adsb_fi&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${Math.round(rad)}`;
-    const data = await fetchJsonWithTimeout(proxyUrl, 9000);
-    const rawAc = data?.aircraft || [];
-    const norm = rawAc.map((a) => normalizeAdsbFiAircraft(a, lat, lon)).filter(Boolean);
-    const result = summarizeTraffic(norm, rad, "opendata.adsb.fi (Live ADS-B)");
-    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 10000, val: result });
+  // 1. Primary: api.adsb.lol (via /api/proxy), Backup: opendata.adsb.fi (via /api/proxy)
+  for (const [target, label] of [
+    ["adsb_lol", "api.adsb.lol (Live ADS-B)"],
+    ["adsb_fi", "opendata.adsb.fi (Live ADS-B)"],
+  ]) {
     try {
-      db.setCache(`traffic:${cacheKey}`, result, 10.0);
-    } catch {
-      // Ignore cache write errors
+      const proxyUrl = `/api/proxy?target=${target}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${Math.round(rad)}`;
+      const data = await fetchJsonWithTimeout(proxyUrl, 9000);
+      const rawAc = data?.ac || data?.aircraft || [];
+      const norm = rawAc.map((a) => normalizeAdsbV2Aircraft(a, lat, lon)).filter(Boolean);
+      const result = summarizeTraffic(norm, rad, label);
+      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 10000, val: result });
+      try {
+        db.setCache(`traffic:${cacheKey}`, result, 10.0);
+      } catch {
+        // Ignore cache write errors
+      }
+      return { ...result, cached: false };
+    } catch (err) {
+      errors.push(`${target}: ${err?.message || err}`);
     }
-    return { ...result, cached: false };
-  } catch (err) {
-    errors.push(`adsb.fi: ${err?.message || err}`);
   }
 
-  // 2. Fallback: OpenSky Network
+  // 3. Fallback: OpenSky Network (direct CORS)
   try {
     const dlat = rad / 60.0;
     const dlon = rad / (60.0 * Math.max(0.2, Math.abs(Math.cos((lat * Math.PI) / 180))));

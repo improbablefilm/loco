@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=80";
-import { getLocoScope } from "../scope.js?v=80";
+import * as db from "../db.js?v=81";
+import { getLocoScope } from "../scope.js?v=81";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -16,10 +16,10 @@ import {
   haversineNm,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=80";
-import { evaluatePart107 } from "./decision_engine.js?v=80";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=80";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=80";
+} from "./coords.js?v=81";
+import { evaluatePart107 } from "./decision_engine.js?v=81";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=81";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=81";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;

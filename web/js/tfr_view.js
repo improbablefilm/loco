@@ -1,6 +1,6 @@
 /** Compact FAA TFR Tracker (<=25 NM Ops Area + Collapsible Regional/National Awareness) & 14 CFR 99.7 */
 
-import { escapeHtml, statusTagClass } from "./weather_view.js?v=80";
+import { escapeHtml, statusTagClass } from "./weather_view.js?v=81";
 
 let currentFilter = "ALL";
 let currentAwarenessTab = "REGIONAL"; // "REGIONAL" | "NATIONAL"

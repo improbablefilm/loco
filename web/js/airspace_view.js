@@ -8,9 +8,9 @@ import {
   detectClientPlatform,
   getCompatibleFcProviders,
   getLaancProviderById,
-} from "./laanc_providers.js?v=80";
-import { isNationwideScope } from "./scope.js?v=80";
-import { escapeHtml } from "./weather_view.js?v=80";
+} from "./laanc_providers.js?v=81";
+import { isNationwideScope } from "./scope.js?v=81";
+import { escapeHtml } from "./weather_view.js?v=81";
 
 const LAANC_PREF_KEY = "uas_loco_laanc_v2";
 

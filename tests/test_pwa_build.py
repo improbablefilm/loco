@@ -32,6 +32,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             "awc_stationinfo",
             "faa_tfr_wfs",
             "faa_tfr_list",
+            "adsb_lol",
             "adsb_fi",
             "nominatim",
         ):
@@ -69,14 +70,14 @@ class PwaBuildAndEngineTests(unittest.TestCase):
                 self.assertIn(sym, text, f"{filename} missing export {sym}")
             rel_imports = re.findall(r'from\s+"(\.\.?/[^"]+)"', text)
             for target in rel_imports:
-                self.assertTrue(target.endswith(".js?v=80"), f"{filename} invalid relative import: {target}")
+                self.assertTrue(target.endswith(".js?v=81"), f"{filename} invalid relative import: {target}")
 
     def test_static_about_and_privacy_pages(self):
         for rel in ("web/pages/privacy.html", "web/pages/about.html"):
             p = ROOT / rel
             self.assertTrue(p.exists(), f"Missing {rel}")
             html = p.read_text(encoding="utf-8")
-            self.assertIn('/css/styles.css?v=80', html)
+            self.assertIn('/css/styles.css?v=81', html)
             self.assertIn("runloco.org", html.lower())
             self.assertIn("shot@improbablefilm.com", html.lower())
             self.assertNotIn("fonts.googleapis.com", html)
@@ -91,7 +92,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
         out = transform_index_html(sample_with_local)
         self.assertIn('<meta name="loco-scope" content="nationwide">', out)
         self.assertIn('<meta name="loco-runtime" content="pwa">', out)
-        self.assertIn('/js/pwa_bundle_config.js?v=80', out)
+        self.assertIn('/js/pwa_bundle_config.js?v=81', out)
         self.assertNotIn("local-banner", out)
 
     def test_build_script_outputs_and_ephemeral_http_smoke(self):
@@ -103,15 +104,19 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('<meta name="loco-scope" content="nationwide">', index_html)
             self.assertIn('<meta name="loco-runtime" content="pwa">', index_html)
-            self.assertIn('/js/pwa_bundle_config.js?v=80', index_html)
+            self.assertIn('/js/pwa_bundle_config.js?v=81', index_html)
+            self.assertIn('/js/sw_register.js?v=81', index_html)
 
             headers_txt = (dist_dir / "_headers").read_text(encoding="utf-8")
             self.assertIn("'wasm-unsafe-eval'", headers_txt)
             self.assertIn("application/wasm", headers_txt)
+            self.assertIn("mesonet.agron.iastate.edu", headers_txt)
+            self.assertIn("experience.arcgis.com", headers_txt)
+            self.assertIn("globe.airplanes.live", headers_txt)
             self.assertNotIn("fonts.googleapis.com", headers_txt)
 
             manifest_data = json.loads((dist_dir / "js" / "asset_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest_data["cache_name"], "uas-part107-v80")
+            self.assertEqual(manifest_data["cache_name"], "uas-part107-v81")
             self.assertIn("/js/pwa_bundle_config.js", manifest_data["assets"])
 
             bundle_txt = (dist_dir / "js" / "pwa_bundle_config.js").read_text(encoding="utf-8")

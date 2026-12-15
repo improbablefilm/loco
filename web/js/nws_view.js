@@ -1,7 +1,7 @@
 /** NWS exact-coordinate hourly point forecast and alerts renderer */
 
-import { getBrowserTimezone, isNationwideScope } from "./scope.js?v=80";
-import { escapeHtml } from "./weather_view.js?v=80";
+import { getBrowserTimezone, isNationwideScope } from "./scope.js?v=81";
+import { escapeHtml } from "./weather_view.js?v=81";
 
 function fmtHour(isoStr, tzName) {
   if (!isoStr) return "--";
