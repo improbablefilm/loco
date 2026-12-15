@@ -1,0 +1,22 @@
+# Runtime database
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Archived standalone sortie briefs
+output/briefs/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Private server deployment scripts/configs (excluded from GitHub repo)
+deploy/
+
+# Build output (Cloudflare Pages)
+dist/
+
+# OS metadata
+.DS_Store

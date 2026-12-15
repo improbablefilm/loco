@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en" translate="no" class="notranslate">
+
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Language" content="en">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UAS LIVE OPS CONTROL ONLINE (L.O.C.O.) — 14 CFR Part 107 | FAA | WX</title>
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="L.O.C.O.">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/vendor/leaflet.css?v=80">
+  <link rel="stylesheet" href="/css/styles.css?v=80">
+  <link rel="stylesheet" href="/css/print.css" media="print">
+</head>
+
+<body>
+  <div id="loco-loading-bar" class="loco-loading-bar hidden" role="status" aria-live="polite">
+    <div class="loco-loading-track"><div class="loco-loading-sweep"></div></div>
+    <div class="loco-loading-pill">
+      <span class="loco-spinner" aria-hidden="true"></span>
+      <span id="loco-loading-text">Loading L.O.C.O. telemetry — METAR · TAF · NWS · TFR · Airspace…</span>
+    </div>
+  </div>
+  <div class="app-shell">
+    <!-- Top Operations Header -->
+    <header class="doc-header">
+      <div class="header-top">
+        <div>
+          <div class="doc-classification">14 CFR PART 107 | FAA | WX</div>
+          <h1 class="doc-title">UAS LIVE OPS CONTROL ONLINE (L.O.C.O.)</h1>
+          <div class="doc-subtitle">An Improbable Film Project V 1.0</div>
+        </div>
+        <div class="clock-box">
+          <div class="clock-row"><span class="clock-label">UTC</span><span id="clock-utc" class="mono">--:--:--Z</span>
+          </div>
+          <div class="clock-row"><span class="clock-label">LOCAL</span><span id="clock-et" class="mono">--:--:--
+              LOCAL</span></div>
+          <div class="clock-row"><span class="clock-label">LINK</span><span id="net-status-pill"
+              class="tag tag-success">ONLINE</span></div>
+          <a id="btn-sign-out" href="/logout" class="btn btn-secondary btn-sm hidden"
+            style="display:block;margin-top:6px;text-align:center;">Sign Out</a>
+        </div>
+      </div>
+
+      <!-- Top Launch Location Map & Quick Start Guide (No Weather/Airspace/TFR Overlays) -->
+      <section id="launch-hub" class="launch-hub" aria-label="Launch L.O.C.O. From Map and Quick Start">
+        <div class="launch-hub-grid">
+          <section class="panel" id="panel-launch-map">
+            <div class="panel-header">
+              <h2>Launch L.O.C.O. From Map</h2>
+              <div class="inline-row">
+                <span id="launch-pin-coords" class="mono muted">Click map to drop pin</span>
+                <button type="button" id="btn-launch-reset" class="btn btn-secondary btn-sm">Reset View</button>
+              </div>
+            </div>
+            <div class="launch-search-wrap">
+              <div class="launch-search-bar">
+                <input id="launch-search-input" type="text"
+                  placeholder="Search US city, ZIP code, P.O. Box + ZIP, address, or landmark..." autocomplete="off">
+                <button type="button" id="btn-launch-search" class="btn btn-secondary btn-sm">Find</button>
+              </div>
+              <div id="launch-search-results" class="launch-search-results hidden" role="listbox"
+                aria-label="Search results"></div>
+            </div>
+            <div id="launch-map-canvas" class="launch-map-canvas"></div>
+            <div class="launch-map-foot">
+              <span>Click anywhere to drop a launch pin · Drag pin to fine-tune · Coordinates auto-fill below.</span>
+              <span id="launch-map-status" class="mono">Pure Location Picker (No Weather / Airspace / TFR Layers)</span>
+            </div>
+          </section>
+
+          <section class="panel" id="panel-quick-start">
+            <div class="panel-header">
+              <h2>How to Start Using L.O.C.O.</h2>
+              <span class="tag tag-info">QUICK START</span>
+            </div>
+            <ol class="quick-start-list">
+              <li class="qs-step">
+                <span class="qs-num">01</span>
+                <div>
+                  <div class="qs-title">Choose Your Location</div>
+                  <p class="qs-desc" id="qs-coords-example">Search a city or ZIP, drop a pin on the map, tap
+                    <strong>GPS</strong>, or enter US coords / ICAO below (e.g. <code>KDEN</code>, <code>KLAX</code>, <code>KJFK</code>).
+                  </p>
+                </div>
+              </li>
+              <li class="qs-step">
+                <span class="qs-num">02</span>
+                <div>
+                  <div class="qs-title">Select Aircraft &amp; Run L.O.C.O.</div>
+                  <p class="qs-desc">Pick your drone under <strong>Aircraft Profile</strong> and click <strong>Run
+                      L.O.C.O.</strong> (or <strong>Run L.O.C.O. Here</strong> on the pin) to load live weather,
+                    airspace, TFRs, and traffic.</p>
+                </div>
+              </li>
+              <li class="qs-step">
+                <span class="qs-num">03</span>
+                <div>
+                  <div class="qs-title">Analyze the Data (Pilot Review)</div>
+                  <p class="qs-desc">Review the assessment, winds &amp; gusts, airspace/LAANC, TFRs, and radar yourself.
+                    <strong>The human pilot must analyze all data and make the final safety decision.</strong>
+                  </p>
+                </div>
+              </li>
+              <li class="qs-step">
+                <span class="qs-num">04</span>
+                <div>
+                  <div class="qs-title">Complete Preflight &amp; Log Sortie</div>
+                  <p class="qs-desc">Verify Night Ops, Insurance, and the <strong>Preflight Checklist</strong>, then log
+                    or print your sortie brief.</p>
+                </div>
+              </li>
+            </ol>
+            <div class="qs-foot-note">
+              <strong>RPIC Authority:</strong> L.O.C.O. is decision support only — final GO / NO-GO judgment always
+              rests with the Remote Pilot in Command.
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Mission Control Bar -->
+      <form id="location-form" class="command-bar">
+        <div class="command-bar-header">
+          <div class="command-bar-title">Mission Location &amp; Aircraft</div>
+          <div class="command-bar-step mono">TARGET · AIRCRAFT · RUN L.O.C.O.</div>
+        </div>
+        <div class="command-bar-body">
+          <div class="command-grid-primary">
+            <div class="input-group">
+              <label for="location-input">Target Coordinates / Maps URL / ICAO</label>
+              <div class="inline-row">
+                <input id="location-input" type="text"
+                  placeholder="Paste US coords (39.8561, -104.6737), DMS, Google Maps URL, or ICAO (KDEN, KLAX, KJFK)"
+                  autocomplete="off">
+                <button type="button" id="btn-use-gps" class="btn btn-secondary btn-sm"
+                  title="Use device GPS coordinates">GPS</button>
+              </div>
+            </div>
+            <div class="input-group">
+              <label for="aircraft-select">Aircraft Profile</label>
+              <div class="inline-row">
+                <select id="aircraft-select"></select>
+                <button type="button" id="btn-aircraft-modal" class="btn btn-secondary btn-sm"
+                  title="Manage Aircraft Wind Limits">Edit</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="command-grid-secondary">
+            <div class="input-group">
+              <label for="sites-select">Saved Locations</label>
+              <div class="inline-row">
+                <select id="sites-select"></select>
+                <button type="button" id="btn-sites-modal" class="btn btn-secondary btn-sm"
+                  title="Manage Saved Locations">Manage</button>
+              </div>
+            </div>
+            <div class="input-group">
+              <label for="recent-select">Recent Locations</label>
+              <select id="recent-select">
+                <option value="">-- Recent Locations --</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="command-actions-bar">
+          <div class="command-actions-primary">
+            <button type="submit" id="btn-run-brief" class="btn btn-primary">Run L.O.C.O.</button>
+            <button type="button" id="btn-refresh-live" class="btn btn-secondary" disabled>Refresh Live</button>
+          </div>
+          <div class="command-actions-secondary">
+            <button type="button" id="btn-save-site" class="btn btn-secondary" disabled>Save Location</button>
+            <button type="button" id="btn-manual-modal" class="btn btn-secondary">Manual METAR/TAF</button>
+            <button type="button" id="btn-print-brief-top" class="btn btn-secondary" disabled>Print Brief</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Active Location Meta + Collector Agent Strip -->
+      <div class="meta-strip">
+        <div class="active-loc-meta">
+          <div class="meta-cell">
+            <span class="meta-cell-label">Active Location</span>
+            <span id="meta-label" class="meta-cell-val">Awaiting location input</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-cell-label">Coords</span>
+            <span id="meta-coords" class="meta-cell-val mono">--</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-cell-label">DMS</span>
+            <span id="meta-dms" class="meta-cell-val mono">--</span>
+          </div>
+          <div class="meta-cell">
+            <span class="meta-cell-label">Generated (UTC)</span>
+            <span id="meta-generated" class="meta-cell-val mono">--</span>
+          </div>
+        </div>
+        <div class="meta-feeds-row">
+          <span class="meta-feeds-label">Data Feeds</span>
+          <div id="agent-health-strip" class="agent-strip"></div>
+        </div>
+      </div>
+      <div id="error-banner" class="alert-banner hidden"></div>
+      <div id="offline-cache-banner" class="comparison-note hidden"
+        style="border-left-color: var(--caution); margin-top: 8px;"></div>
+    </header>
+
+    <!-- Hero Verdict + 4 KPI Callouts -->
+    <section id="decision-section">
+      <div class="dashboard-section-head">
+        <h2 class="dashboard-section-title">L.O.C.O. DATA DASHBOARD</h2>
+        <span class="dashboard-section-meta mono">LIVE PRE-FLIGHT TELEMETRY · WEATHER · AIRSPACE · TFR · TRAFFIC</span>
+      </div>
+      <div id="verdict-banner" class="verdict-banner verdict-standby">
+        <div class="verdict-left">
+          <div class="verdict-eyebrow">14 CFR 107.51 / 107.29 COMPOSITE ASSESSMENT</div>
+          <div class="verdict-title-row">
+            <span id="verdict-badge" class="verdict-pill">STANDBY</span>
+            <span id="verdict-risk-score" class="verdict-alt mono">RISK: -- / 100</span>
+            <span id="verdict-max-alt" class="verdict-alt mono">MAX LEGAL ALT: -- FT AGL</span>
+            <button type="button" id="btn-voice-brief" class="btn btn-secondary btn-sm" disabled>Speak Brief</button>
+          </div>
+          <div id="verdict-limiting" class="verdict-limiting">Enter target coordinates, DMS, Google Maps URL, or ICAO
+            code to begin pre-flight assessment.</div>
+          <ul id="verdict-reasons" class="verdict-reasons"></ul>
+        </div>
+        <aside id="verdict-explainer" class="verdict-explainer-card" aria-label="Situation Explainer"></aside>
+        <div id="rule-chips" class="rule-chips"></div>
+      </div>
+
+      <div id="kpi-grid" class="callout-grid hidden">
+        <div id="kpi-vis" class="callout">
+          <div class="callout-label">Visibility (Min 3 SM)</div>
+          <div class="callout-value">--</div>
+          <div class="callout-detail">--</div>
+        </div>
+        <div id="kpi-wind" class="callout">
+          <div class="callout-label">Wind &amp; Gusts (Station / Point)</div>
+          <div class="callout-value">--</div>
+          <div class="callout-detail">--</div>
+        </div>
+        <div id="kpi-ceiling" class="callout">
+          <div class="callout-label">Effective Ceiling / Base</div>
+          <div class="callout-value">--</div>
+          <div class="callout-detail">--</div>
+        </div>
+        <div id="kpi-tfr" class="callout">
+          <div class="callout-label">TFR Status (25 NM)</div>
+          <div class="callout-value">--</div>
+          <div class="callout-detail">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Telemetry Modules (12 Modules = 6 Balanced Pairs Ordered by Part 107 Pilot Workflow) -->
+    <main id="ops-bands" class="module-grid hidden">
+      <!-- AIRSPACE -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">AIRSPACE</h3>
+        <span class="band-section-meta mono">14 CFR § 107.41 · § 99.7 · LAANC · FAA UASFM &amp; TFR</span>
+      </div>
+      <!-- Row 1: LAANC & Tactical Airspace Map -->
+      <section class="panel module-card" id="panel-airspace">
+        <div class="panel-header">
+          <h2>LAANC</h2>
+          <span id="airspace-surface-tag" class="tag tag-info">--</span>
+        </div>
+        <div id="airspace-container"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-tactical-map">
+        <div class="panel-header">
+          <h2>Tactical Map — Airspace &amp; TFR</h2>
+          <div class="inline-row">
+            <div class="filter-bar" style="margin:0;">
+              <button type="button" class="filter-btn active" data-map-mode="leaflet">Airspace &amp; TFR</button>
+              <button type="button" class="filter-btn" data-map-mode="faa">FAA Visualize It</button>
+            </div>
+            <a id="faa-map-fullscreen-link"
+              href="https://experience.arcgis.com/experience/e6e8b84c6f1144f69a30f9632ebe4352" target="_blank"
+              rel="noopener" class="btn btn-secondary btn-sm">Open FAA Map ↗</a>
+          </div>
+        </div>
+        <div id="faa-map-controls" class="map-subbar hidden">
+          <div class="filter-bar" style="margin:0;">
+            <button type="button" class="filter-btn" data-faa-zoom="site">Site</button>
+            <button type="button" class="filter-btn active" data-faa-zoom="area">Area</button>
+            <button type="button" class="filter-btn" data-faa-zoom="region">Region</button>
+          </div>
+          <span class="mono muted">Official FAA ArcGIS UAS / Airspace / TFR Layers</span>
+        </div>
+        <div id="leaflet-map-controls" class="map-subbar">
+          <div class="filter-bar" style="margin:0;">
+            <button type="button" id="btn-toggle-airspace" class="filter-btn active">Airspace: ON</button>
+            <button type="button" id="btn-toggle-uasfm" class="filter-btn active">LAANC Grid: ON</button>
+            <button type="button" id="btn-toggle-tfrs" class="filter-btn active">TFRs: ON</button>
+          </div>
+          <span id="tactical-map-status" class="mono muted">--</span>
+        </div>
+        <div id="tactical-map-faa" class="faa-map-wrap hidden"></div>
+        <div id="tactical-map-canvas" class="tactical-map-canvas"></div>
+        <div id="tactical-map-legend" class="radar-legend tactical-legend">
+          <span class="radar-legend-title">FAA ZONES</span>
+          <div class="radar-legend-scale">
+            <span><i style="background:rgba(29,78,216,0.22);border-color:#1d4ed8"></i>Class B</span>
+            <span><i style="background:rgba(162,28,175,0.22);border-color:#a21caf"></i>Class C</span>
+            <span><i class="swatch-dashed" style="border-color:#0284c7"></i>Class D</span>
+            <span><i class="swatch-dashed" style="border-color:#c026d3"></i>Class E</span>
+            <span><i style="background:rgba(13,148,136,0.22);border-color:#0d9488"></i>LAANC Grid</span>
+            <span><i style="background:rgba(185,28,28,0.28);border-color:#b91c1c"></i>TFR</span>
+          </div>
+          <span class="mono muted">5 / 25 NM</span>
+        </div>
+
+        <div id="panel-tfr" class="tfr-embedded">
+          <div class="tfr-embedded-head">
+            <h3>FAA TFR Tracker &amp; 14 CFR 99.7</h3>
+            <span id="tfr-national-count" class="mono muted">--</span>
+          </div>
+          <div id="tfr-container"></div>
+        </div>
+      </section>
+
+      <!-- WEATHER -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">WEATHER</h3>
+        <span class="band-section-meta mono">METAR · 12-HR TREND · TAF · NOAA NEXRAD · NWS POINT WX</span>
+      </div>
+      <section class="panel module-card" id="panel-weather">
+        <div class="panel-header">
+          <h2>METAR Decoder &amp; Multi-Station Cross-Check</h2>
+          <div class="inline-row">
+            <div class="filter-bar" style="margin:0;">
+              <button type="button" class="filter-btn active" data-metar-view="current">Current METAR</button>
+              <button type="button" class="filter-btn" data-metar-view="trend">12-Hr Trend</button>
+            </div>
+            <span id="primary-fltcat-tag" class="tag tag-info">--</span>
+          </div>
+        </div>
+        <div id="metar-current-view">
+          <div id="multi-station-container"></div>
+          <div id="cloud-clearance-container"></div>
+        </div>
+        <div id="metar-trend-view" class="hidden">
+          <div class="inline-row" style="justify-content:space-between; margin-bottom:8px;">
+            <span class="field-label">12-Hour METAR Observation Trend</span>
+            <span id="history-station-tag" class="mono muted">--</span>
+          </div>
+          <div id="metar-history-container"></div>
+        </div>
+      </section>
+
+      <section class="panel module-card" id="panel-taf">
+        <div class="panel-header">
+          <h2>TAF Forecast Timeline</h2>
+          <span id="taf-station-note" class="tag tag-info">--</span>
+        </div>
+        <div id="taf-container"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-weather-radar">
+        <div class="panel-header">
+          <h2>Weather Radar — NOAA NEXRAD</h2>
+          <div class="inline-row">
+            <div class="filter-bar" style="margin:0;">
+              <button type="button" class="filter-btn" data-radar-zoom="site">Site</button>
+              <button type="button" class="filter-btn active" data-radar-zoom="area">Area</button>
+              <button type="button" class="filter-btn" data-radar-zoom="regional">Region</button>
+            </div>
+            <a id="radar-nws-link" href="https://radar.weather.gov/" target="_blank" rel="noopener"
+              class="btn btn-secondary btn-sm">NWS Radar ↗</a>
+          </div>
+        </div>
+        <div class="map-subbar radar-toolbar">
+          <div class="inline-row radar-playback-group">
+            <button type="button" id="btn-radar-play" class="btn btn-primary btn-sm">Play 50m</button>
+            <button type="button" id="btn-radar-prev" class="btn btn-secondary btn-sm"
+              title="Previous 5-min frame">&larr;</button>
+            <input type="range" id="radar-frame-slider" min="0" max="10" step="1" value="10"
+              aria-label="Radar time frame">
+            <button type="button" id="btn-radar-next" class="btn btn-secondary btn-sm"
+              title="Next 5-min frame">&rarr;</button>
+            <button type="button" id="btn-radar-live" class="filter-btn active">Live</button>
+            <button type="button" id="btn-radar-refresh" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+          <div class="inline-row radar-meta-group">
+            <label class="muted mono" for="radar-opacity-select">Opacity</label>
+            <select id="radar-opacity-select" class="radar-opacity-select">
+              <option value="0.5">50%</option>
+              <option value="0.7" selected>70%</option>
+              <option value="0.85">85%</option>
+            </select>
+            <span id="radar-frame-label" class="tag tag-info mono">LIVE</span>
+          </div>
+        </div>
+        <div id="radar-offline-note" class="comparison-note hidden"
+          style="border-left-color: var(--caution); margin-bottom: 8px;"></div>
+        <div id="weather-radar-canvas" class="weather-radar-canvas"></div>
+        <div class="radar-legend">
+          <span class="radar-legend-title">NEXRAD dBZ</span>
+          <div class="radar-legend-scale">
+            <span><i style="background:#04e9e7"></i>Light</span>
+            <span><i style="background:#00c800"></i>Mod</span>
+            <span><i style="background:#ffff00"></i>Heavy</span>
+            <span><i style="background:#ff9000"></i>Intense</span>
+            <span><i style="background:#d60000"></i>Severe</span>
+            <span><i style="background:#ff00ff"></i>Hail</span>
+          </div>
+          <span class="mono muted">5 / 25 / 50 NM</span>
+        </div>
+      </section>
+
+      <section class="panel module-card" id="panel-nws">
+        <div class="panel-header">
+          <h2>NWS Exact-Coordinate Point Forecast</h2>
+          <span id="nws-office-tag" class="mono muted">--</span>
+        </div>
+        <div id="nws-container"></div>
+      </section>
+
+      <!-- AIRCRAFT & WINDS -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">AIRCRAFT &amp; WINDS</h3>
+        <span class="band-section-meta mono">OPERATING LIMITS · WIND PROFILE · WINDY.COM</span>
+      </div>
+      <section class="panel module-card" id="panel-envelope">
+        <div class="panel-header">
+          <h2>Aircraft Envelope &amp; Winds</h2>
+          <div class="inline-row">
+            <button type="button" id="btn-envelope-mode" class="btn btn-secondary btn-sm" aria-pressed="false">Compact</button>
+            <span id="envelope-status-tag" class="tag tag-info">--</span>
+          </div>
+        </div>
+        <div id="envelope-container"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-windy">
+        <div class="panel-header">
+          <h2>Windy.com Surface Wind &amp; Gust Map</h2>
+          <a id="windy-fullscreen-link" href="https://www.windy.com" target="_blank" rel="noopener"
+            class="btn btn-secondary btn-sm">Open Windy ↗</a>
+        </div>
+        <div id="windy-container"></div>
+      </section>
+
+      <!-- AIRSPACE TRAFFIC -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">AIRSPACE TRAFFIC</h3>
+        <span class="band-section-meta mono">LIVE ADS-B MANNED AIRCRAFT DECONFLICTION</span>
+      </div>
+      <section class="panel module-card" id="panel-traffic-map">
+        <div class="panel-header">
+          <h2>Airspace Traffic Map (Live ADS-B)</h2>
+          <div class="inline-row">
+            <div class="filter-bar" style="margin:0;">
+              <button type="button" class="filter-btn active" data-traffic-mode="adsb">Live ADS-B</button>
+              <button type="button" class="filter-btn" data-traffic-mode="airplanes">Airplanes.live</button>
+            </div>
+            <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener"
+              class="btn btn-secondary btn-sm">FlightAware Live ↗</a>
+          </div>
+        </div>
+        <div class="map-subbar">
+          <div class="inline-row">
+            <div class="filter-bar" style="margin:0;">
+              <button type="button" class="filter-btn" data-traffic-radius="5">5 NM</button>
+              <button type="button" class="filter-btn active" data-traffic-radius="15">15 NM</button>
+              <button type="button" class="filter-btn" data-traffic-radius="25">25 NM</button>
+            </div>
+            <button type="button" id="btn-refresh-traffic" class="btn btn-secondary btn-sm">Refresh</button>
+            <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="chk-traffic-autopoll" checked> Live 15s
+            </label>
+          </div>
+          <span id="traffic-map-status" class="mono muted">--</span>
+        </div>
+        <div id="traffic-map-canvas" class="traffic-map-canvas"></div>
+        <div id="traffic-airplanes-wrap" class="airplanes-embed-wrap hidden"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-traffic-list">
+        <div class="panel-header">
+          <h2>Nearby Manned Traffic</h2>
+          <span id="traffic-count-badge" class="tag tag-info">--</span>
+        </div>
+        <div id="traffic-list-container"></div>
+      </section>
+    </main>
+
+    <!-- Crew Compliance, Checklists & Mission Log (Always Visible, Standardized 2-Column Grid) -->
+    <section id="ops-always-grid" class="module-grid">
+      <!-- COMPLIANCE -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">COMPLIANCE</h3>
+        <span class="band-section-meta mono">14 CFR § 107.29 DAYLIGHT &amp; NIGHT OPS · LIABILITY INSURANCE &amp; COI</span>
+      </div>
+      <section class="panel module-card" id="panel-night-ops">
+        <div class="panel-header">
+          <h2>Daylight, Civil Twilight &amp; Night Ops — 14 CFR § 107.29</h2>
+          <div class="inline-row">
+            <span id="night-ops-tz-tag" class="mono muted"></span>
+            <span id="night-ops-status-badge" class="tag tag-info">DAYLIGHT / N/A</span>
+          </div>
+        </div>
+        <div id="night-ops-container"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-insurance">
+        <div class="panel-header">
+          <h2>Liability Insurance &amp; COI</h2>
+          <div class="inline-row">
+            <span id="insurance-status-badge" class="tag tag-info">NOT REQUIRED / N/A</span>
+            <button type="button" id="btn-copy-ins-coords" class="btn btn-secondary btn-sm">Copy Coords</button>
+            <a id="ins-portal-link" href="https://www.skywatch.ai" target="_blank" rel="noopener"
+              class="btn btn-secondary btn-sm">Open Portal ↗</a>
+          </div>
+        </div>
+        <div id="insurance-container"></div>
+      </section>
+
+      <!-- PREFLIGHT -->
+      <div class="band-section-head">
+        <h3 class="band-section-title">PREFLIGHT</h3>
+        <span class="band-section-meta mono">PREFLIGHT CHECKLIST · VISUAL OBSERVER § 107.33 · SORTIE LOG</span>
+      </div>
+      <section class="panel module-card" id="panel-checklist">
+        <div class="panel-header">
+          <h2>L.O.C.O. Preflight Checklist</h2>
+          <span id="checklist-progress-badge" class="tag tag-info">0 / 35 COMPLETE</span>
+        </div>
+        <div id="checklist-container"></div>
+      </section>
+
+      <section class="panel module-card" id="panel-mission-log">
+        <div class="panel-header">
+          <h2>Mission Log &amp; Sortie Freeze</h2>
+          <span id="mission-log-count" class="tag tag-info">0 LOGGED</span>
+        </div>
+        <div id="mission-log-container"></div>
+      </section>
+    </section>
+
+    <!-- Footer -->
+    <footer class="doc-footer">
+      <div class="rpic-authority-box" role="note" aria-label="RPIC Decision Authority">
+        <div class="rpic-authority-head">
+          <span class="rpic-authority-title">RPIC Decision Authority — 14 CFR Part 107</span>
+          <span class="rpic-authority-badge">Decision Support Only</span>
+        </div>
+        <p class="rpic-authority-lead">UAS Live Ops Control Online (L.O.C.O.) is a pre-flight decision-support tool — never an automated flight clearance.</p>
+        <p class="rpic-authority-body">The Remote Pilot in Command retains sole legal authority and responsibility for safe operation under 14 CFR Part 107. Independently verify weather, active TFRs, 14 CFR 99.7 stadium restrictions, and airspace / LAANC authorizations against official FAA, NOAA, and approved LAANC sources immediately prior to launch.</p>
+      </div>
+      <div class="footer-links">
+        <span class="mono">14 CFR PART 107 · UAS LIVE OPS CONTROL ONLINE (L.O.C.O.) V 1.0</span>
+        <span class="inline-row" style="gap:10px; font-size:0.75rem;">
+          <a href="/pages/about.html">About</a>
+          <span aria-hidden="true">·</span>
+          <a href="/pages/privacy.html">Privacy</a>
+          <span aria-hidden="true">·</span>
+          <span>MIT License</span>
+        </span>
+        <span class="auto-refresh-control">
+          <label><input type="checkbox" id="auto-refresh-toggle" checked> Auto-refresh (5 min)</label>
+        </span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Manual METAR/TAF Modal -->
+  <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Manual Raw METAR / TAF Evaluation</h3>
+        <button type="button" class="btn-close" data-close-modal="manual-modal">&times;</button>
+      </div>
+      <p class="muted">Paste raw METAR and/or TAF strings to test Part 107 rules offline or evaluate a custom scenario.
+      </p>
+      <label class="field-label" for="manual-metar-input">Raw METAR</label>
+      <textarea id="manual-metar-input" rows="2" class="mono"
+        placeholder="METAR KDEN 022053Z 18008KT 10SM FEW080 18/02 A3005"></textarea>
+      <label class="field-label" for="manual-taf-input">Raw TAF (optional)</label>
+      <textarea id="manual-taf-input" rows="3" class="mono"
+        placeholder="TAF KDEN 021730Z 0218/0324 19009KT P6SM SCT090 FM030100 26006KT P6SM FEW100"></textarea>
+      <div class="modal-actions">
+        <button type="button" id="btn-run-manual" class="btn btn-primary">Decode &amp; Evaluate</button>
+      </div>
+      <div id="manual-result" class="manual-result"></div>
+    </div>
+  </div>
+
+  <!-- Aircraft Profile Modal -->
+  <div id="aircraft-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Aircraft Fleet &amp; Part 107 Profiles</h3>
+        <button type="button" class="btn-close" data-close-modal="aircraft-modal">&times;</button>
+      </div>
+      <div id="aircraft-list-container"></div>
+      <hr>
+      <h4>Add / Update Aircraft Profile</h4>
+      <div class="form-grid">
+        <div>
+          <label class="field-label" for="ac-name">Model Name</label>
+          <input id="ac-name" type="text" placeholder="e.g. DJI Inspire 3">
+        </div>
+        <div>
+          <label class="field-label" for="ac-category">Category</label>
+          <select id="ac-category">
+            <option value="sub_250g">Cat 1 — Sub-250g / Entry</option>
+            <option value="prosumer" selected>Cat 2 — Prosumer / Content</option>
+            <option value="enterprise">Cat 3 — Enterprise Inspection</option>
+            <option value="enterprise_thermal">Cat 4 — Thermal / Public Safety</option>
+            <option value="enterprise_heavy">Cat 5 — Heavy Lift / RTK</option>
+            <option value="vtol_fixed_wing">Cat 6 — VTOL / Fixed-Wing</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="ac-manufacturer">Manufacturer</label>
+          <input id="ac-manufacturer" type="text" placeholder="e.g. DJI / Skydio / Autel">
+        </div>
+        <div>
+          <label class="field-label" for="ac-weight">Weight (g)</label>
+          <input id="ac-weight" type="number" min="0" step="1" value="900">
+        </div>
+        <div>
+          <label class="field-label" for="ac-wind">Max Wind (kt)</label>
+          <input id="ac-wind" type="number" min="1" step="0.5" value="23">
+        </div>
+        <div>
+          <label class="field-label" for="ac-gust">Max Gust (kt)</label>
+          <input id="ac-gust" type="number" min="1" step="0.5" value="27">
+        </div>
+        <div>
+          <label class="field-label" for="ac-speed">Max Speed (m/s)</label>
+          <input id="ac-speed" type="number" min="1" step="0.5" value="20">
+        </div>
+        <div>
+          <label class="field-label" for="ac-flight-time">Max Flight Time (min)</label>
+          <input id="ac-flight-time" type="number" min="1" step="1" value="35">
+        </div>
+        <div>
+          <label class="field-label" for="ac-min-temp">Min Temp (°C)</label>
+          <input id="ac-min-temp" type="number" step="1" value="0">
+        </div>
+        <div>
+          <label class="field-label" for="ac-max-temp">Max Temp (°C)</label>
+          <input id="ac-max-temp" type="number" step="1" value="40">
+        </div>
+        <div>
+          <label class="field-label" for="ac-ip">IP Rating</label>
+          <input id="ac-ip" type="text" placeholder="e.g. IP55 / None">
+        </div>
+        <div>
+          <label class="field-label" for="ac-ceil">Service Ceiling (ft)</label>
+          <input id="ac-ceil" type="number" step="100" value="16400">
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="field-label" for="ac-notes">Operational / Risk Notes</label>
+        <input id="ac-notes" type="text" style="width:100%;" placeholder="Manufacturer spec or operational caveats">
+      </div>
+      <div class="modal-flags-grid">
+        <label class="toggle-row">
+          <input id="ac-cat1" type="checkbox">
+          <span>Cat 1 OOP (§ 107.110 ≤ 250g)</span>
+        </label>
+        <label class="toggle-row">
+          <input id="ac-rid" type="checkbox" checked>
+          <span>FAA Built-In Remote ID</span>
+        </label>
+        <label class="toggle-row">
+          <input id="ac-blue-uas" type="checkbox">
+          <span>NDAA / Blue UAS Listed</span>
+        </label>
+        <label class="toggle-row">
+          <input id="ac-vtol" type="checkbox">
+          <span>VTOL / Fixed-Wing</span>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btn-save-aircraft" class="btn btn-primary">Save Aircraft Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved Locations Modal -->
+  <div id="sites-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Manage Saved Locations</h3>
+        <button type="button" class="btn-close" data-close-modal="sites-modal">&times;</button>
+      </div>
+      <div id="sites-list-container"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <section id="print-brief-sheet" class="print-only" aria-hidden="true"></section>
+
+  <script src="/vendor/leaflet.js?v=80"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(function () {});
+    }
+  </script>
+  <script type="module" src="/js/app.js?v=80"></script>
+</body>
+
+</html>

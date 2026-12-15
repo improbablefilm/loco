@@ -1,0 +1,189 @@
+/* Print / Save PDF Operations Brief stylesheet */
+
+@page {
+  size: letter;
+  margin: 0.45in 0.55in;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-weight: 400;
+    font-size: 10pt;
+    line-height: 1.45;
+  }
+
+  .app-shell,
+  .modal,
+  .toast,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-doc {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #000000;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+
+  .print-eyebrow {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: #cc0000;
+  }
+
+  .print-title {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    font-size: 17pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+    margin: 2px 0;
+  }
+
+  .print-subtitle {
+    font-size: 10pt;
+    color: #333333;
+  }
+
+  .print-verdict {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    font-size: 13pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border-radius: 0px;
+    color: #ffffff;
+  }
+
+  /* Semantic print verdict colors preserved */
+  .print-verdict.go { background: #15803d; }
+  .print-verdict.caution { background: #a16207; }
+  .print-verdict.danger { background: #b91c1c; }
+
+  .print-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 9pt;
+    margin-bottom: 12px;
+    color: #333333;
+  }
+
+  .print-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+    break-inside: avoid;
+  }
+
+  .print-kpi {
+    border: 1px solid #dedede;
+    border-top: 3px solid #000000;
+    border-radius: 0px;
+    padding: 8px 10px;
+    background: #f7f7f5;
+  }
+
+  /* Semantic print KPI accents preserved */
+  .print-kpi.go { border-top-color: #15803d; }
+  .print-kpi.caution { border-top-color: #a16207; }
+  .print-kpi.danger { border-top-color: #b91c1c; }
+
+  .pk-lbl {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #777777;
+  }
+  .pk-val { font-family: "JetBrains Mono", monospace; font-size: 13pt; font-weight: 700; margin: 2px 0; }
+  .pk-sub { font-size: 8pt; color: #333333; }
+
+  .print-doc h2 {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    font-size: 10.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 14px 0 6px;
+    border-left: 3px solid #cc0000;
+    padding-left: 8px;
+    break-after: avoid;
+  }
+
+  .print-doc h2::before { display: none; }
+
+  .print-doc ul { margin: 4px 0 8px 18px; font-size: 9.5pt; }
+
+  .print-doc table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    margin-bottom: 8px;
+  }
+
+  .print-doc th,
+  .print-doc td {
+    border-bottom: 1px solid #dedede;
+    padding: 4px 6px;
+    text-align: left;
+  }
+
+  .print-doc th {
+    font-family: "Montserrat", "Futura PT", "Avenir Next", sans-serif;
+    background: #f7f7f5;
+    font-size: 7pt;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #777777;
+  }
+
+  .print-doc tr { break-inside: avoid; }
+
+  .print-raw {
+    background: #f7f7f5;
+    border: 1px solid #dedede;
+    padding: 5px 8px;
+    border-radius: 0px;
+    font-size: 8.5pt;
+    margin-bottom: 6px;
+    word-break: break-word;
+  }
+
+  .print-footer {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid #000000;
+    font-size: 8.5pt;
+    color: #333333;
+    break-inside: avoid;
+  }
+}

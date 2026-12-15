@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+  <title>Privacy Policy — L.O.C.O. (UAS Live Ops Control Online)</title>
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/styles.css?v=80">
+</head>
+<body>
+  <div class="page-wrap" style="max-width:860px; margin:24px auto; padding:0 16px 40px;">
+    <header class="site-header" style="margin-bottom:20px;">
+      <div class="header-top">
+        <div>
+          <p class="eyebrow">UAS LIVE OPS CONTROL ONLINE (L.O.C.O.) · RUNLOCO.ORG</p>
+          <h1 style="margin:4px 0 0;">Privacy &amp; Local Data Architecture</h1>
+        </div>
+        <div class="header-actions">
+          <a href="/" class="btn btn-primary btn-sm">Return to L.O.C.O.</a>
+          <a href="/pages/about.html" class="btn btn-secondary btn-sm">About</a>
+        </div>
+      </div>
+    </header>
+
+    <section class="panel" style="padding:18px 20px; margin-bottom:16px;">
+      <h2 class="panel-title">1. Zero Accounts &amp; Zero Tracking</h2>
+      <p>
+        L.O.C.O. (<strong>runloco.org</strong>) requires no account, login, email address, or telemetry opt-out.
+        There are no third-party analytics scripts, advertising trackers, fingerprinting beacons, or external font requests.
+        All typography (<code>Montserrat</code> and <code>JetBrains Mono</code>) is self-hosted directly from this origin.
+      </p>
+    </section>
+
+    <section class="panel" style="padding:18px 20px; margin-bottom:16px;">
+      <h2 class="panel-title">2. On-Device Browser Storage Only</h2>
+      <p>
+        Your saved launch locations, custom aircraft profiles, preflight checklists, sortie mission logs, and cached weather
+        feeds are stored exclusively inside your browser using an embedded SQLite WebAssembly engine persisted to
+        <strong>IndexedDB</strong> and <strong>localStorage</strong>. L.O.C.O. never uploads your sortie logs, RPIC name,
+        LAANC authorization numbers, insurance policies, or saved coordinates to any L.O.C.O. server.
+      </p>
+      <p>
+        You retain full custody of your data and can back up, restore, or erase everything at any time from the Mission Log
+        section using <strong>Export .db</strong>, <strong>Import .db</strong>, <strong>Export CSV/JSON</strong>, or
+        <strong>Clear All Data</strong>.
+      </p>
+    </section>
+
+    <section class="panel" style="padding:18px 20px; margin-bottom:16px;">
+      <h2 class="panel-title">3. Upstream Live Telemetry &amp; Stateless CORS Relay</h2>
+      <p>
+        When you run a preflight brief, your browser requests live environmental and airspace data directly from CORS-enabled
+        providers (NOAA/NWS <code>api.weather.gov</code>, Open-Meteo <code>api.open-meteo.com</code>, FAA ArcGIS FeatureServer
+        <code>services6.arcgis.com</code>, and OpenSky fallback) and retrieves feeds that block direct browser CORS through
+        L.O.C.O.'s stateless Cloudflare Pages relay at <code>/api/proxy</code>:
+      </p>
+      <ul>
+        <li>Aviation Weather Center (<code>aviationweather.gov</code>) — METAR, TAF, Station Info</li>
+        <li>Federal Aviation Administration (<code>tfr.faa.gov</code>) — TFR WFS Polygons &amp; NOTAM Export List</li>
+        <li>Live ADS-B Community Feed (<code>opendata.adsb.fi</code>) — Regional Low-Altitude Traffic</li>
+        <li>OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>) — US City / ZIP / Address Search</li>
+      </ul>
+      <p>
+        The <code>/api/proxy</code> Cloudflare Pages Function maintains an explicit upstream allowlist, sets no cookies,
+        writes zero application logs, and stores zero request payloads.
+      </p>
+    </section>
+
+    <section class="panel" style="padding:18px 20px; margin-bottom:16px;">
+      <h2 class="panel-title">4. Contact</h2>
+      <p>
+        Questions, vulnerability disclosures, or open-source inquiries may be sent to
+        <a href="mailto:shot@improbablefilm.com">shot@improbablefilm.com</a>.
+      </p>
+    </section>
+  </div>
+</body>
+</html>
