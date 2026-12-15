@@ -71,8 +71,8 @@ python3 server.py --host 127.0.0.1 --port 8080
 * **Mission Log & Exports (`web/js/mission_log.js`, `core/db.py`):** Captures immutable sortie snapshots in SQLite (`data/uas_ops.db`) including **Multi-Provider LAANC** (`laanc_provider`, `laanc_auth_type`, `laanc_grid_reference`, `laanc_waiver_shared`, `laanc_sgi_number`, `laanc_filed_by`), **Visual Observer** (`vo_*`), **Insurance** (`ins_*`), **Night Ops** (`night_*`), **Category 1 OOP** (`cat1_oop`), and **Checklist v2.0** (`chk_currency`, `chk_pressure`, `chk_familiarity`, `chk_auth_id`, `chk_abort_*`, `chk_rpic_cert`, `chk_signoff_*`) audit fields, offline queueing, search/verdict filtering, **CSV / JSON export**, **Print / Save PDF** (printing Sections `A`–`G` with abort triggers, RPIC attestation/signature, VO briefing, debrief notes, and FAA/manufacturer source attribution alongside Night/Insurance summaries), and standalone HTML brief archival (`output/briefs/`).
 * **Mobile/Offline PWA (`web/manifest.json`, `web/sw.js`, `web/js/db.js`, `web/js/engine/`):** Uses versioned ES module imports (`?v=80`), dual-mode runtime (`scope.js` / `api.js` dispatching between `/api/*` and client-side `pwa_backend.js`), self-hosted `.woff2` fonts (`Montserrat` & `JetBrains Mono` — zero Google Fonts requests), PNG PWA icons (`192×192`, `512×512`, Apple Touch `180×180`), pre-module `updateViaCache: "none"` Service Worker registration, resilient per-asset `Promise.allSettled` precaching (excluding auth-gated `/` and `/index.html` from `SHELL_ASSETS`), and vendored `sql.js` (`1.12.0` WASM) + IndexedDB browser persistence backed by the shared `db/schema.sql` with `.db` Export/Import & CSV/JSON downloads alongside cached telemetry fallback.
 
-### 6. Deployment Options (Cloudflare Pages PWA & Any Self-Hosted Server)
-* **Option A — Standalone PWA on Cloudflare Pages (`https://runloco.org`):** Static edge deployment from `dist/` with a zero-logging CORS proxy Function (`functions/api/proxy.js`) for public FAA/NOAA/ADSB/Nominatim feeds and 100% browser-local persistence (`sql.js` + IndexedDB, exportable/restorable as `.db`).
+### 6. Deployment Options (Cloudflare Workers/Pages PWA & Any Self-Hosted Server)
+* **Option A — Standalone PWA on Cloudflare (`https://runloco.org`):** Static edge deployment from `dist/` with a zero-logging CORS proxy (`/api/proxy` via [`functions/api/proxy.js`](functions/api/proxy.js) on Pages or [`worker.js`](worker.js) + [`wrangler.jsonc`](wrangler.jsonc) on Workers Static Assets) for public FAA/NOAA/ADSB/Nominatim feeds and 100% browser-local persistence (`sql.js` + IndexedDB, exportable/restorable as `.db`).
 * **Option B — Any Self-Hosted Web Server (`server.py` or `cli_dispatch.py`):**
   * **Zero Site Impact:** Deployable behind any Nginx, Apache, LiteSpeed, or CGI/PHP web gateway on a dedicated port or subdomain, keeping Python `core/`, SQLite WAL database, and archived HTML briefs outside the web root.
   * **Security & Operational Controls:** Supports optional HTTP/session authentication, HSTS, strict CSP (OSM, CARTO basemaps, IEM NEXRAD, ArcGIS, Windy, Airplanes.live), `no-cache` Service Worker headers, `X-Content-Type-Options: nosniff`, request body caps (`64 KB` JSON / `2 MB` archives), visibility-aware ADS-B polling pause when hidden, and configurable contact `User-Agent` headers.
@@ -132,8 +132,10 @@ UAS/
 │   ├── solar.py               # Offline NOAA sunrise/sunset & civil twilight calculator
 │   ├── taf_parser.py          # Raw & AWC JSON TAF timeline decoder
 │   └── traffic.py             # Live ADS-B traffic collector (adsb.fi / OpenSky)
+├── wrangler.jsonc             # Cloudflare Workers Static Assets config (dist/ + worker.js)
+├── worker.js                  # Cloudflare Worker routing /api/proxy & static assets
 ├── functions/
-│   └── api/proxy.js           # Stateless Cloudflare Pages CORS proxy Function (7 allowlisted targets)
+│   └── api/proxy.js           # Stateless Cloudflare CORS proxy Function (7 allowlisted targets)
 ├── scripts/
 │   └── build.py               # Builds dist/ standalone PWA bundle (nationwide defaults, CSP _headers, config JS)
 ├── web/

@@ -41,6 +41,17 @@ class PwaBuildAndEngineTests(unittest.TestCase):
         self.assertNotIn("hostinger", proxy_js.lower())
         self.assertNotIn("88.223.84.117", proxy_js)
 
+        wrangler_cfg = json.loads((ROOT / "wrangler.jsonc").read_text(encoding="utf-8"))
+        self.assertEqual(wrangler_cfg["name"], "loco")
+        self.assertEqual(wrangler_cfg["main"], "worker.js")
+        self.assertEqual(wrangler_cfg["assets"]["directory"], "./dist")
+        self.assertEqual(wrangler_cfg["assets"]["binding"], "ASSETS")
+
+        worker_js = (ROOT / "worker.js").read_text(encoding="utf-8")
+        self.assertIn("./functions/api/proxy.js", worker_js)
+        self.assertIn('"/api/proxy"', worker_js)
+        self.assertIn("env.ASSETS.fetch", worker_js)
+
     def test_engine_modules_and_versioned_imports(self):
         expected_exports = {
             "coords.js": ("KNOWN_AIRPORTS", "haversineNm", "parseLocationInput", "computeSolarStatus"),
