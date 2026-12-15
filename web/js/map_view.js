@@ -1,7 +1,7 @@
 /** Dual-Mode Tactical Map: Local Leaflet Airspace & TFR Map (Default) + Official FAA "Visualize It" ArcGIS Experience */
 
-import { getDefaultFallbackCoords } from "./scope.js?v=81";
-import { escapeHtml } from "./weather_view.js?v=81";
+import { getDefaultFallbackCoords } from "./scope.js?v=82";
+import { escapeHtml } from "./weather_view.js?v=82";
 
 const NM_TO_METERS = 1852.0;
 const FAA_EXPERIENCE_BASE = "https://experience.arcgis.com/experience/e6e8b84c6f1144f69a30f9632ebe4352";

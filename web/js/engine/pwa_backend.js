@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=81";
-import { getLocoScope } from "../scope.js?v=81";
+import * as db from "../db.js?v=82";
+import { getLocoScope } from "../scope.js?v=82";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -16,10 +16,10 @@ import {
   haversineNm,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=81";
-import { evaluatePart107 } from "./decision_engine.js?v=81";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=81";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=81";
+} from "./coords.js?v=82";
+import { evaluatePart107 } from "./decision_engine.js?v=82";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=82";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=82";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;
@@ -604,7 +604,7 @@ export async function fetchBrief({ query, aircraftId, refresh = false, overrides
   const [aloftData, aloftStatus] = aloftRes;
 
   const tzName = nwsData?.time_zone || resolveTimezone(lat, lon);
-  const solarData = computeSolarStatus(lat, lon, { tzName });
+  const solarData = computeSolarStatus(lat, lon, new Date(), tzName);
   const decision = evaluatePart107({
     metar: metarData.primary,
     taf: tafData.taf,
@@ -667,7 +667,7 @@ export async function parseManualWeather({ rawMetar = "", rawTaf = "", aircraftI
 
   const fLat = Number(lat) || 39.8283;
   const fLon = Number(lon) || -98.5795;
-  const solar = computeSolarStatus(fLat, fLon, { tzName: nws?.time_zone || resolveTimezone(fLat, fLon) });
+  const solar = computeSolarStatus(fLat, fLon, new Date(), nws?.time_zone || resolveTimezone(fLat, fLon));
 
   const decision = evaluatePart107({
     metar: parsedMetar,
@@ -823,10 +823,12 @@ export async function geocodeLocation(query) {
         results: [{
           lat,
           lon,
+          label: `Coordinates (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
           display_name: `Coordinates (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
           short_name: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
           category: "coordinates",
           type: "point",
+          zoom: 14,
           suggested_zoom: 14,
           po_box_fallback: false,
         }],
@@ -838,17 +840,20 @@ export async function geocodeLocation(query) {
   const k = KNOWN_AIRPORTS[token] || (!token.startsWith("K") && token.length === 3 ? KNOWN_AIRPORTS[`K${token}`] : null);
   if (k) {
     const icaoCode = KNOWN_AIRPORTS[token] ? token : `K${token}`;
+    const [apLat, apLon, apName] = k;
     return {
       query: rawQuery,
       cleaned_query: cleaned,
       po_box_fallback: false,
       results: [{
-        lat: k.lat,
-        lon: k.lon,
-        display_name: `${icaoCode} — ${k.name}`,
-        short_name: `${icaoCode} · ${k.name}`,
+        lat: apLat,
+        lon: apLon,
+        label: `${icaoCode} — ${apName}`,
+        display_name: `${icaoCode} — ${apName}`,
+        short_name: `${icaoCode} · ${apName}`,
         category: "aeroway",
         type: "airport",
+        zoom: 13,
         suggested_zoom: 13,
         po_box_fallback: false,
       }],
@@ -914,10 +919,12 @@ export async function geocodeLocation(query) {
     results.push({
       lat: Math.round(lat * 1000000) / 1000000,
       lon: Math.round(lon * 1000000) / 1000000,
+      label: displayName || shortName,
       display_name: displayName || shortName,
       short_name: shortName,
       category: item.category || "",
       type: item.type || "",
+      zoom,
       suggested_zoom: zoom,
       po_box_fallback: hadPoBox,
     });

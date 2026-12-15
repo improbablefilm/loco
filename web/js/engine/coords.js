@@ -363,7 +363,16 @@ function fmtSolarTimes(dt, timeZone) {
   };
 }
 
-export function computeSolarStatus(lat, lon, nowUtc = new Date(), tzName = null) {
+export function computeSolarStatus(lat, lon, nowUtcOrOpts = new Date(), tzNameArg = null) {
+  let nowUtc = nowUtcOrOpts;
+  let tzName = tzNameArg;
+  if (nowUtcOrOpts && !(nowUtcOrOpts instanceof Date) && typeof nowUtcOrOpts === "object") {
+    nowUtc = nowUtcOrOpts.nowUtc instanceof Date ? nowUtcOrOpts.nowUtc : new Date();
+    tzName = nowUtcOrOpts.tzName ?? tzNameArg ?? null;
+  }
+  if (!(nowUtc instanceof Date) || Number.isNaN(nowUtc.getTime())) {
+    nowUtc = new Date();
+  }
   const tzLabel = resolveTimezone(lat, lon, tzName);
   const now = new Date(nowUtc.getTime());
   const ymd = localDateParts(now, tzLabel);

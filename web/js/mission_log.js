@@ -1,19 +1,19 @@
 /** Mission Log sortie freeze, SQLite history table, offline sync queue, and Print/PDF Brief */
 
-import { getLaancSummary } from "./airspace_view.js?v=81";
-import { archiveBriefHtml, createMission, deleteMission, fetchMissionDetail, fetchMissions } from "./api.js?v=81";
-import { getChecklistSummary, updateCat1State, updateVisualObserverState } from "./checklist_view.js?v=81";
+import { getLaancSummary } from "./airspace_view.js?v=82";
+import { archiveBriefHtml, createMission, deleteMission, fetchMissionDetail, fetchMissions } from "./api.js?v=82";
+import { getChecklistSummary, updateCat1State, updateVisualObserverState } from "./checklist_view.js?v=82";
 import {
   clearAllData,
   downloadDatabaseBackup,
   exportMissionsCsv,
   exportMissionsJson,
   importDatabaseFile,
-} from "./db.js?v=81";
-import { getInsuranceSummary } from "./insurance_view.js?v=81";
-import { getNightOpsSummary } from "./night_ops_view.js?v=81";
-import { isStandalonePwaRuntime } from "./scope.js?v=81";
-import { escapeHtml, statusTagClass } from "./weather_view.js?v=81";
+} from "./db.js?v=82";
+import { getInsuranceSummary } from "./insurance_view.js?v=82";
+import { getNightOpsSummary } from "./night_ops_view.js?v=82";
+import { isStandalonePwaRuntime } from "./scope.js?v=82";
+import { escapeHtml, statusTagClass } from "./weather_view.js?v=82";
 
 function triggerTextDownload(filename, content, mimeType) {
   const blob = new Blob([content], { type: mimeType });
