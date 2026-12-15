@@ -54,7 +54,7 @@
         When you run a preflight brief, your browser requests live environmental and airspace data directly from CORS-enabled
         providers (NOAA/NWS <code>api.weather.gov</code>, Open-Meteo <code>api.open-meteo.com</code>, FAA ArcGIS FeatureServer
         <code>services6.arcgis.com</code>, and OpenSky fallback) and retrieves feeds that block direct browser CORS through
-        L.O.C.O.'s stateless Cloudflare Pages relay at <code>/api/proxy</code>:
+        L.O.C.O.'s stateless Cloudflare Workers / Pages relay at <code>/api/proxy</code>:
       </p>
       <ul>
         <li>Aviation Weather Center (<code>aviationweather.gov</code>) — METAR, TAF, Station Info</li>
@@ -63,7 +63,7 @@
         <li>OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>) — US City / ZIP / Address Search</li>
       </ul>
       <p>
-        The <code>/api/proxy</code> Cloudflare Pages Function maintains an explicit upstream allowlist, sets no cookies,
+        The <code>/api/proxy</code> Cloudflare edge handler maintains an explicit upstream allowlist, sets no cookies,
         writes zero application logs, and stores zero request payloads.
       </p>
     </section>
