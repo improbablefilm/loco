@@ -8,7 +8,7 @@
 ## Quickstart
 
 ### Live Standalone Public PWA (Cloudflare Workers Static Assets)
-* **Live URL:** [https://runloco.org](https://runloco.org) · **Repository:** [github.com/improbablefilm/loco](https://github.com/improbablefilm/loco) · **License:** MIT (`LICENSE`)
+* **Live URL (Canonical Origin):** [https://runloco.org](https://runloco.org) (`www.runloco.org` 301-redirects to `https://runloco.org` at the Cloudflare edge so browser `IndexedDB`/`localStorage` stays on one origin) · **Repository:** [github.com/improbablefilm/loco](https://github.com/improbablefilm/loco) · **License:** MIT (`LICENSE`)
 * **Architecture:** Static edge bundle (`dist/` built with `python3 scripts/build.py` and deployed with `npx wrangler deploy` via `wrangler.jsonc` + `worker.js`), zero user accounts, zero tracking, self-hosted fonts, strict CSP, and browser-local SQLite (`sql.js` WASM + IndexedDB).
 
 ### Local Development / Offline Workstation
@@ -75,6 +75,7 @@ python3 server.py --host 127.0.0.1 --port 8080
 ### 6. Deployment Options (Cloudflare Workers/Pages PWA & Any Self-Hosted Server)
 * **Option A — Live Standalone PWA on Cloudflare (`https://runloco.org`):**
   * Connected to `github.com/improbablefilm/loco` (`main`) with **Build command:** `python3 scripts/build.py` and **Deploy command:** `npx wrangler deploy`.
+  * **Canonical Apex Domain & `www` 301 Redirect:** `runloco.org` is attached as the Workers Custom Domain, while `www.runloco.org` uses a proxied placeholder DNS record (`AAAA 100::`) and a Cloudflare edge `301` Redirect Rule (`http(s)://www.runloco.org/*` → `https://runloco.org/*`, preserving path and query string with 0 Worker invocations) so browser `IndexedDB` (SQLite WASM logbook) and `localStorage` never split across two origins.
   * `wrangler.jsonc` serves static files + `dist/_headers` (`ASSETS` binding from `./dist`), while `worker.js` delegates `/api/proxy` (`GET` / `OPTIONS`) to `functions/api/proxy.js` (zero-logging, zero-cookie CORS relay with 8 allowlisted upstream targets: `awc_metar`, `awc_taf`, `awc_stationinfo`, `faa_tfr_wfs`, `faa_tfr_list`, `adsb_lol`, `adsb_fi`, and `nominatim`) — also compatible with Cloudflare Pages directly.
   * Preserves 100% browser-local persistence (`sql.js` + IndexedDB) with client-side `.db` Export/Import and CSV/JSON/HTML downloads.
 * **Option B — Any Self-Hosted Web Server (`server.py` or `cli_dispatch.py`):**
