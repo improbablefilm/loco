@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=82";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=82";
+import * as db from "../db.js?v=83";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=83";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
@@ -680,7 +680,7 @@ export async function fetchLiveTraffic({ lat, lon, radiusNm = 15.0 }) {
   try {
     const dbHit = db.getCache(`traffic:${cacheKey}`);
     if (dbHit) {
-      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: now + 10000, val: dbHit });
+      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: now + 25000, val: dbHit });
       return { ...dbHit, cached: true };
     }
   } catch {
@@ -688,30 +688,25 @@ export async function fetchLiveTraffic({ lat, lon, radiusNm = 15.0 }) {
   }
 
   const errors = [];
-  // 1. Primary: api.adsb.lol (via /api/proxy), Backup: opendata.adsb.fi (via /api/proxy)
-  for (const [target, label] of [
-    ["adsb_lol", "api.adsb.lol (Live ADS-B)"],
-    ["adsb_fi", "opendata.adsb.fi (Live ADS-B)"],
-  ]) {
+  // 1. Primary: api.adsb.lol (via /api/proxy with 2-decimal coalesced coords & 25s cache)
+  try {
+    const proxyUrl = `/api/proxy?target=adsb_lol&lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&dist=${Math.round(rad)}`;
+    const data = await fetchJsonWithTimeout(proxyUrl, 9000);
+    const rawAc = data?.ac || data?.aircraft || [];
+    const norm = rawAc.map((a) => normalizeAdsbV2Aircraft(a, lat, lon)).filter(Boolean);
+    const result = summarizeTraffic(norm, rad, "api.adsb.lol (Live ADS-B)");
+    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 25000, val: result });
     try {
-      const proxyUrl = `/api/proxy?target=${target}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${Math.round(rad)}`;
-      const data = await fetchJsonWithTimeout(proxyUrl, 9000);
-      const rawAc = data?.ac || data?.aircraft || [];
-      const norm = rawAc.map((a) => normalizeAdsbV2Aircraft(a, lat, lon)).filter(Boolean);
-      const result = summarizeTraffic(norm, rad, label);
-      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 10000, val: result });
-      try {
-        db.setCache(`traffic:${cacheKey}`, result, 10.0);
-      } catch {
-        // Ignore cache write errors
-      }
-      return { ...result, cached: false };
-    } catch (err) {
-      errors.push(`${target}: ${err?.message || err}`);
+      db.setCache(`traffic:${cacheKey}`, result, 25.0);
+    } catch {
+      // Ignore cache write errors
     }
+    return { ...result, cached: false };
+  } catch (err) {
+    errors.push(`adsb_lol: ${err?.message || err}`);
   }
 
-  // 3. Fallback: OpenSky Network (direct CORS)
+  // 2. Fallback: OpenSky Network (direct CORS)
   try {
     const dlat = rad / 60.0;
     const dlon = rad / (60.0 * Math.max(0.2, Math.abs(Math.cos((lat * Math.PI) / 180))));
@@ -720,9 +715,9 @@ export async function fetchLiveTraffic({ lat, lon, radiusNm = 15.0 }) {
     const states = data?.states || [];
     const norm = states.map((s) => normalizeOpenskyState(s, lat, lon)).filter(Boolean);
     const result = summarizeTraffic(norm, rad, "opensky-network.org (ADS-B fallback)");
-    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 10000, val: result });
+    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 25000, val: result });
     try {
-      db.setCache(`traffic:${cacheKey}`, result, 10.0);
+      db.setCache(`traffic:${cacheKey}`, result, 25.0);
     } catch {
       // Ignore cache write errors
     }

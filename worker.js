@@ -10,7 +10,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/proxy") {
       if (request.method === "OPTIONS") {
-        return onRequestOptions();
+        return onRequestOptions({ request });
       }
       if (request.method === "GET") {
         return onRequestGet({ request });

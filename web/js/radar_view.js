@@ -1,7 +1,7 @@
 /** Standalone Weather Radar Map — Animated NOAA / NWS NEXRAD Doppler (Leaflet + IEM Tiles) */
 
-import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=82";
-import { escapeHtml } from "./weather_view.js?v=82";
+import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=83";
+import { escapeHtml } from "./weather_view.js?v=83";
 
 const NM_TO_METERS = 1852.0;
 

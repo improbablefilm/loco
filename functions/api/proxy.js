@@ -4,23 +4,49 @@
  */
 
 const UA = "LOCO-UAS-PWA/1.0 (https://runloco.org; shot@improbablefilm.com)";
+const CANONICAL_ORIGIN = "https://runloco.org";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
-  "X-Content-Type-Options": "nosniff",
-};
+function getAllowedOrigin(request) {
+  const origin = (request?.headers?.get("Origin") || "").trim();
+  if (!origin) return null;
+  if (origin === CANONICAL_ORIGIN) return origin;
+  if (/^https:\/\/[a-z0-9-]+\.loco\.[a-z0-9-]+\.workers\.dev$/i.test(origin)) return origin;
+  if (/^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(origin)) return origin;
+  if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) return origin;
+  return false;
+}
 
-function jsonError(status, message) {
+function buildCorsHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": origin || CANONICAL_ORIGIN,
+    Vary: "Origin",
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+
+function jsonError(status, message, origin = CANONICAL_ORIGIN) {
   return new Response(JSON.stringify({ error: message }), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      ...CORS_HEADERS,
+      ...buildCorsHeaders(origin),
     },
   });
+}
+
+function validateProxyOrigin(request) {
+  const secFetchSite = (request?.headers?.get("Sec-Fetch-Site") || "").trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return { ok: false, error: jsonError(403, "Cross-site request blocked") };
+  }
+  const allowedOrigin = getAllowedOrigin(request);
+  if (allowedOrigin === false) {
+    return { ok: false, error: jsonError(403, "Origin not allowed") };
+  }
+  return { ok: true, origin: allowedOrigin || CANONICAL_ORIGIN };
 }
 
 function buildUpstreamRequest(url) {
@@ -81,9 +107,12 @@ function buildUpstreamRequest(url) {
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
       throw new Error("Invalid coordinates for ADS-B query");
     }
+    const latKey = lat.toFixed(2);
+    const lonKey = lon.toFixed(2);
     return {
-      url: `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
-      ttl: 10,
+      url: `https://api.adsb.lol/v2/lat/${latKey}/lon/${lonKey}/dist/${dist}`,
+      cacheKey: `${CANONICAL_ORIGIN}/api/proxy?target=adsb_lol&lat=${latKey}&lon=${lonKey}&dist=${dist}`,
+      ttl: 25,
       accept: "application/json",
     };
   }
@@ -95,9 +124,12 @@ function buildUpstreamRequest(url) {
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
       throw new Error("Invalid coordinates for ADS-B query");
     }
+    const latKey = lat.toFixed(2);
+    const lonKey = lon.toFixed(2);
     return {
-      url: `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
-      ttl: 10,
+      url: `https://opendata.adsb.fi/api/v2/lat/${latKey}/lon/${lonKey}/dist/${dist}`,
+      cacheKey: `${CANONICAL_ORIGIN}/api/proxy?target=adsb_fi&lat=${latKey}&lon=${lonKey}&dist=${dist}`,
+      ttl: 25,
       accept: "application/json",
     };
   }
@@ -119,25 +151,42 @@ function buildUpstreamRequest(url) {
   throw new Error("Unsupported or missing proxy target");
 }
 
-export async function onRequestOptions() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export async function onRequestOptions({ request } = {}) {
+  const originCheck = validateProxyOrigin(request);
+  if (!originCheck.ok) {
+    return originCheck.error;
+  }
+  return new Response(null, { status: 204, headers: buildCorsHeaders(originCheck.origin) });
 }
 
 export async function onRequestGet({ request }) {
+  const originCheck = validateProxyOrigin(request);
+  if (!originCheck.ok) {
+    return originCheck.error;
+  }
+  const corsHeaders = buildCorsHeaders(originCheck.origin);
+
   const reqUrl = new URL(request.url);
   let spec;
   try {
     spec = buildUpstreamRequest(reqUrl);
   } catch (err) {
-    return jsonError(400, err?.message || "Invalid proxy request");
+    return jsonError(400, err?.message || "Invalid proxy request", originCheck.origin);
   }
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
-  const cacheKey = new Request(reqUrl.toString(), { method: "GET" });
+  const cacheKey = new Request(spec.cacheKey || reqUrl.toString(), { method: "GET" });
   if (cache) {
     const cached = await cache.match(cacheKey);
     if (cached) {
-      return cached;
+      const cachedHeaders = new Headers(cached.headers);
+      for (const [k, v] of Object.entries(corsHeaders)) {
+        cachedHeaders.set(k, v);
+      }
+      return new Response(cached.body, {
+        status: cached.status,
+        headers: cachedHeaders,
+      });
     }
   }
 
@@ -155,8 +204,14 @@ export async function onRequestGet({ request }) {
     const respHeaders = new Headers({
       "Content-Type": contentType,
       "Cache-Control": upstreamResp.ok ? `public, max-age=${spec.ttl}` : "no-store",
-      ...CORS_HEADERS,
+      ...corsHeaders,
     });
+    if (upstreamResp.status === 429) {
+      const retryAfter = upstreamResp.headers.get("Retry-After");
+      if (retryAfter) {
+        respHeaders.set("Retry-After", retryAfter);
+      }
+    }
 
     const out = new Response(body, {
       status: upstreamResp.status,
@@ -168,6 +223,6 @@ export async function onRequestGet({ request }) {
     }
     return out;
   } catch (err) {
-    return jsonError(502, `Upstream fetch failed: ${err?.message || "network error"}`);
+    return jsonError(502, `Upstream fetch failed: ${err?.message || "network error"}`, originCheck.origin);
   }
 }

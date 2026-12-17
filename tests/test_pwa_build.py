@@ -39,6 +39,10 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             self.assertIn(f'target === "{target}"', proxy_js)
         self.assertIn("LOCO-UAS-PWA", proxy_js)
         self.assertIn("Access-Control-Allow-Origin", proxy_js)
+        self.assertIn('"https://runloco.org"', proxy_js)
+        self.assertNotIn('"Access-Control-Allow-Origin": "*"', proxy_js)
+        self.assertIn("ttl: 25", proxy_js)
+        self.assertIn(".toFixed(2)", proxy_js)
         self.assertNotIn("hostinger", proxy_js.lower())
         self.assertNotIn("88.223.84.117", proxy_js)
 
@@ -70,14 +74,14 @@ class PwaBuildAndEngineTests(unittest.TestCase):
                 self.assertIn(sym, text, f"{filename} missing export {sym}")
             rel_imports = re.findall(r'from\s+"(\.\.?/[^"]+)"', text)
             for target in rel_imports:
-                self.assertTrue(target.endswith(".js?v=82"), f"{filename} invalid relative import: {target}")
+                self.assertTrue(target.endswith(".js?v=83"), f"{filename} invalid relative import: {target}")
 
     def test_static_about_and_privacy_pages(self):
         for rel in ("web/pages/privacy.html", "web/pages/about.html"):
             p = ROOT / rel
             self.assertTrue(p.exists(), f"Missing {rel}")
             html = p.read_text(encoding="utf-8")
-            self.assertIn('/css/styles.css?v=82', html)
+            self.assertIn('/css/styles.css?v=83', html)
             self.assertIn("runloco.org", html.lower())
             self.assertIn("shot@improbablefilm.com", html.lower())
             self.assertNotIn("fonts.googleapis.com", html)
@@ -92,7 +96,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
         out = transform_index_html(sample_with_local)
         self.assertIn('<meta name="loco-scope" content="nationwide">', out)
         self.assertIn('<meta name="loco-runtime" content="pwa">', out)
-        self.assertIn('/js/pwa_bundle_config.js?v=82', out)
+        self.assertIn('/js/pwa_bundle_config.js?v=83', out)
         self.assertNotIn("local-banner", out)
 
     def test_build_script_outputs_and_ephemeral_http_smoke(self):
@@ -104,8 +108,8 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('<meta name="loco-scope" content="nationwide">', index_html)
             self.assertIn('<meta name="loco-runtime" content="pwa">', index_html)
-            self.assertIn('/js/pwa_bundle_config.js?v=82', index_html)
-            self.assertIn('/js/sw_register.js?v=82', index_html)
+            self.assertIn('/js/pwa_bundle_config.js?v=83', index_html)
+            self.assertIn('/js/sw_register.js?v=83', index_html)
 
             headers_txt = (dist_dir / "_headers").read_text(encoding="utf-8")
             self.assertIn("'wasm-unsafe-eval'", headers_txt)
@@ -116,8 +120,10 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             self.assertNotIn("fonts.googleapis.com", headers_txt)
 
             manifest_data = json.loads((dist_dir / "js" / "asset_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest_data["cache_name"], "uas-part107-v82")
+            self.assertEqual(manifest_data["cache_name"], "uas-part107-v83")
             self.assertIn("/js/pwa_bundle_config.js", manifest_data["assets"])
+            self.assertIn("/robots.txt", manifest_data["assets"])
+            self.assertIn("/favicon.ico", manifest_data["assets"])
 
             bundle_txt = (dist_dir / "js" / "pwa_bundle_config.js").read_text(encoding="utf-8")
             schema_match = re.search(r"window\.LOCO_SCHEMA_SQL\s*=\s*(.+?);\n", bundle_txt)
@@ -139,6 +145,8 @@ class PwaBuildAndEngineTests(unittest.TestCase):
                 try:
                     for url_path in (
                         "/",
+                        "/robots.txt",
+                        "/favicon.ico",
                         "/pages/privacy.html",
                         "/pages/about.html",
                         "/js/pwa_bundle_config.js",
@@ -148,7 +156,10 @@ class PwaBuildAndEngineTests(unittest.TestCase):
                     ):
                         with urllib.request.urlopen(f"http://127.0.0.1:{port}{url_path}", timeout=5) as resp:
                             self.assertEqual(resp.status, 200, f"Expected 200 for {url_path}")
-                            self.assertGreater(len(resp.read()), 0, f"Empty response for {url_path}")
+                            body = resp.read()
+                            self.assertGreater(len(body), 0, f"Empty response for {url_path}")
+                            if url_path == "/robots.txt":
+                                self.assertIn(b"Disallow: /api/", body)
                 finally:
                     httpd.shutdown()
 
@@ -185,7 +196,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             ROOT / "db",
             ROOT / "tests",
         ]
-        skip_suffixes = (".pyc", ".png", ".woff2", ".wasm")
+        skip_suffixes = (".pyc", ".png", ".ico", ".woff2", ".wasm")
         hits = []
         for entry in scan_dirs:
             files = [entry] if entry.is_file() else [p for p in entry.rglob("*") if p.is_file()]

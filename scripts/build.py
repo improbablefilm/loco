@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shutil
 
-CACHE_VERSION = "82"
+CACHE_VERSION = "83"
 CACHE_NAME = f"uas-part107-v{CACHE_VERSION}"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,6 +142,8 @@ def build(dist_dir: Path = DIST_DIR) -> Path:
     required = [
         dist_dir / "index.html",
         dist_dir / "_headers",
+        dist_dir / "robots.txt",
+        dist_dir / "favicon.ico",
         dist_dir / "sw.js",
         dist_dir / "manifest.json",
         dist_dir / "js" / "pwa_bundle_config.js",

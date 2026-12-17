@@ -1,6 +1,6 @@
 /** Windy.com surface wind, gust, rain/thunder & cloud layer embed synchronized to active coordinates */
 
-import { escapeHtml } from "./weather_view.js?v=82";
+import { escapeHtml } from "./weather_view.js?v=83";
 
 const OVERLAYS = [
   { id: "wind", label: "Wind (kt)" },

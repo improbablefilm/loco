@@ -1,6 +1,6 @@
 /** Night & Civil Twilight Operations — 14 CFR § 107.29 Strobe & Readiness Section */
 
-import { escapeHtml } from "./weather_view.js?v=82";
+import { escapeHtml } from "./weather_view.js?v=83";
 
 const STORAGE_KEY = "uas_ifp_night_ops_v1";
 
