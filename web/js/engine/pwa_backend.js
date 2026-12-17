@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=85";
-import { getLocoScope } from "../scope.js?v=85";
+import * as db from "../db.js?v=86";
+import { getLocoScope } from "../scope.js?v=86";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -16,10 +16,10 @@ import {
   haversineNm,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=85";
-import { evaluatePart107 } from "./decision_engine.js?v=85";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=85";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=85";
+} from "./coords.js?v=86";
+import { evaluatePart107 } from "./decision_engine.js?v=86";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=86";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=86";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;
@@ -530,7 +530,7 @@ async function collectTfrs(lat, lon, { scope = "nationwide", refresh = false } =
 
 async function collectAirspace(lat, lon, { refresh = false } = {}) {
   const t0 = performance.now();
-  const ckey = `airspace_v4:${lat.toFixed(4)}:${lon.toFixed(4)}`;
+  const ckey = `airspace_v5:${lat.toFixed(4)}:${lon.toFixed(4)}`;
   if (!refresh) {
     const cached = db.getCache(ckey);
     if (cached) {

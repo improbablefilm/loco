@@ -94,6 +94,22 @@ class TestAirspace(unittest.TestCase):
                     "type": "Feature",
                     "geometry": poly,
                     "properties": {
+                        "NAME": "DENVER CLASS B SHELF",
+                        "CLASS": "B",
+                        "LOWER_VAL": 7000,
+                        "LOWER_UOM": "FT",
+                        "LOWER_CODE": "MSL",
+                        "UPPER_VAL": 12000,
+                        "UPPER_UOM": "FT",
+                        "UPPER_CODE": "MSL",
+                        "IDENT": "DEN",
+                        "LOCAL_TYPE": "CLASS_B",
+                    },
+                },
+                {
+                    "type": "Feature",
+                    "geometry": poly,
+                    "properties": {
                         "NAME": "DENVER CLASS E5",
                         "CLASS": "E",
                         "LOWER_VAL": 700,
@@ -126,10 +142,11 @@ class TestAirspace(unittest.TestCase):
         }
         fc = normalize_class_airspace_geojson(raw)
         self.assertEqual(len(fc["features"]), 2)
-        # Overlying shelf sorted before surface controlled so surface stays clickable on top
-        self.assertEqual(fc["features"][0]["properties"]["class"], "E")
+        # MODE C and statewide/regional CLASS_E5 blankets filtered out; overlying shelf sorted beneath surface
+        self.assertEqual(fc["features"][0]["properties"]["name"], "DENVER CLASS B SHELF")
+        self.assertEqual(fc["features"][0]["properties"]["class"], "B")
         self.assertFalse(fc["features"][0]["properties"]["is_surface"])
-        self.assertEqual(fc["features"][0]["properties"]["upper"], "Unlim")
+        self.assertEqual(fc["features"][1]["properties"]["name"], "DENVER CLASS B")
         self.assertEqual(fc["features"][1]["properties"]["class"], "B")
         self.assertTrue(fc["features"][1]["properties"]["is_surface"])
 

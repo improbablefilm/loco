@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=85";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=85";
+import * as db from "../db.js?v=86";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=86";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
@@ -307,9 +307,13 @@ export function normalizeClassAirspaceGeojson(payload) {
     const cls = String(props.CLASS || props.class || "").trim().toUpperCase();
     const localType = String(props.LOCAL_TYPE || props.TYPE_CODE || "").trim().toUpperCase();
     if (localType === "MODE C" || !["B", "C", "D", "E"].includes(cls)) continue;
+    if (["CLASS_E5", "CLASS_E6"].includes(localType)) continue;
 
     const lowerCode = String(props.LOWER_CODE || "").trim().toUpperCase();
-    const isSurface = !["CLASS_E5", "CLASS_E6"].includes(localType) && isZeroFloor(props.LOWER_VAL, lowerCode);
+    const zeroFloor = isZeroFloor(props.LOWER_VAL, lowerCode);
+    if (cls === "E" && !zeroFloor) continue;
+
+    const isSurface = zeroFloor;
     const controlledSurface = isSurface && !["CLASS_E3", "CLASS_E4"].includes(localType);
     const lower = formatAirspaceAlt(props.LOWER_VAL, props.LOWER_UOM, lowerCode, "--");
     const upper = formatAirspaceAlt(props.UPPER_VAL, props.UPPER_UOM || "FT", props.UPPER_CODE, "Unlim");
@@ -522,7 +526,7 @@ export async function queryFaaAirspace(lat, lon, radiusDeg = 0.25) {
     fetchJsonWithTimeout(`${UASFM_URL}?${pointQueryParams(lat, lon, "CEILING,UNIT,MAP_EFF,APT1_FAAID,APT1_ICAO,APT1_NAME,APT1_LAANC,AIRSPACE_1,APT2_FAAID,APT2_ICAO,APT2_NAME,APT2_LAANC,AIRSPACE_2")}`),
     fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${pointQueryParams(lat, lon, "NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE,IDENT,LOCAL_TYPE")}`),
     fetchJsonWithTimeout(`${UASFM_URL}?${bboxQueryParams(lat, lon, Math.min(radiusDeg, 0.22), "CEILING,UNIT,APT1_ICAO,APT1_FAAID,APT1_NAME,APT1_LAANC,AIRSPACE_1")}`),
-    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${bboxQueryParams(lat, lon, radiusDeg, "NAME,IDENT,CLASS,LOCAL_TYPE,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE", "CLASS IN ('B','C','D','E')")}`),
+    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${bboxQueryParams(lat, lon, radiusDeg, "NAME,IDENT,CLASS,LOCAL_TYPE,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE", "CLASS IN ('B','C','D') OR (CLASS='E' AND LOWER_VAL=0)")}`),
   ]);
 
   const errors = [];

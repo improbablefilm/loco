@@ -129,9 +129,14 @@ def normalize_class_airspace_geojson(raw_fc: dict[str, Any] | None) -> dict[str,
         local_type = str(p.get("LOCAL_TYPE") or "").strip().upper()
         if local_type == "MODE C" or cls not in ("B", "C", "D", "E"):
             continue
+        if local_type in ("CLASS_E5", "CLASS_E6"):
+            continue
         lower_val = p.get("LOWER_VAL")
         lower_code = str(p.get("LOWER_CODE") or "").strip().upper()
-        is_surface = local_type not in ("CLASS_E5", "CLASS_E6") and ((lower_val == 0) or (lower_val is None and lower_code == "SFC"))
+        zero_floor = (lower_val == 0) or (lower_val is None and lower_code == "SFC")
+        if cls == "E" and not zero_floor:
+            continue
+        is_surface = zero_floor
         lower_str = _format_airspace_alt(lower_val, p.get("LOWER_UOM"), lower_code, fallback="--")
         upper_str = _format_airspace_alt(p.get("UPPER_VAL"), p.get("UPPER_UOM") or "FT", p.get("UPPER_CODE"), fallback="Unlim")
         clean_feat = {
@@ -326,7 +331,7 @@ def query_faa_airspace(lat: float, lon: float) -> dict[str, Any]:
             lon,
             delta_deg=0.28,
             out_fields="NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE,IDENT,LOCAL_TYPE",
-            where="CLASS IN ('B','C','D','E')",
+            where="CLASS IN ('B','C','D') OR (CLASS='E' AND LOWER_VAL=0)",
             max_records=80,
             max_allowable_offset=0.001,
         )

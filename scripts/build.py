@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shutil
 
-CACHE_VERSION = "85"
+CACHE_VERSION = "86"
 CACHE_NAME = f"uas-part107-v{CACHE_VERSION}"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +24,9 @@ HEADERS_CONTENT = """/*
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), microphone=(), camera=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://radar.weather.gov https://mesonet.agron.iastate.edu https://*.basemaps.cartocdn.com; font-src 'self'; connect-src 'self' https://api.weather.gov https://api.open-meteo.com https://services6.arcgis.com https://opensky-network.org; frame-src https://embed.windy.com https://experience.arcgis.com https://globe.airplanes.live; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+
+/
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
