@@ -1,6 +1,6 @@
 /** One-tap hands-free Web Speech API RPIC Voice Brief */
 
-import { getChecklistSummary } from "./checklist_view.js?v=86";
+import { getChecklistSummary } from "./checklist_view.js?v=87";
 
 let speaking = false;
 

@@ -1,8 +1,8 @@
 /** Live Airspace & Manned Aircraft Traffic Map (FlightAware-style ADS-B + Airplanes.live embed) */
 
-import { fetchLiveTraffic } from "./api.js?v=86";
-import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=86";
-import { escapeHtml } from "./weather_view.js?v=86";
+import { fetchLiveTraffic } from "./api.js?v=87";
+import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=87";
+import { escapeHtml } from "./weather_view.js?v=87";
 
 const NM_TO_METERS = 1852.0;
 const INITIAL_LOC = getDefaultFallbackCoords();
@@ -102,7 +102,7 @@ function renderMap() {
       if (!online) {
         embedWrap.innerHTML = `<div class="comparison-note" style="border-left-color:var(--caution); margin:12px;"><strong>Offline Mode:</strong> Live Airplanes.live map requires internet connectivity.</div>`;
       } else {
-        const url = `https://globe.airplanes.live/?lat=${trafficState.lat.toFixed(4)}&lon=${trafficState.lon.toFixed(4)}&zoom=11`;
+        const url = `https://globe.airplanes.live/?lat=${trafficState.lat.toFixed(4)}&lon=${trafficState.lon.toFixed(4)}&zoom=11&hideSidebar`;
         embedWrap.innerHTML = `<iframe title="Airplanes.live ADS-B Radar" src="${escapeHtml(url)}" loading="lazy"></iframe>`;
       }
     }

@@ -1,7 +1,7 @@
 /** L.O.C.O. Original Pre-Flight Checklist v2.0 (7 / 6 / 10 / 7 / 5 + Conditional VO & Field Notes) */
 
-import { getInsuranceSummary } from "./insurance_view.js?v=86";
-import { escapeHtml } from "./weather_view.js?v=86";
+import { getInsuranceSummary } from "./insurance_view.js?v=87";
+import { escapeHtml } from "./weather_view.js?v=87";
 
 const STORAGE_KEY = "uas_loco_checklist_v2";
 
