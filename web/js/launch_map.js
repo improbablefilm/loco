@@ -1,7 +1,7 @@
 /** Launch L.O.C.O. From Map ("Run L.O.C.O. Here") — pure coordinate picker without weather, airspace, or TFR layers */
 
-import { geocodeLocation } from "./api.js?v=84";
-import { escapeHtml } from "./weather_view.js?v=84";
+import { geocodeLocation } from "./api.js?v=85";
+import { escapeHtml } from "./weather_view.js?v=85";
 
 const launchState = {
   map: null,

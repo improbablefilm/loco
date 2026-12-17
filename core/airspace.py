@@ -94,19 +94,23 @@ def _format_airspace_alt(val: Any, uom: Any, code: Any, fallback: str = "") -> s
         return "Unlim"
     uom_str = (uom or "").strip()
     code_str = (code or "").strip().upper()
+    raw_str = "" if val is None else str(val).strip().upper()
+    if val == 0 or raw_str in ("0", "000", "SFC") or (raw_str == "" and code_str == "SFC"):
+        return "SFC"
+    display_code = "AGL" if code_str == "SFC" else code_str
     if isinstance(val, (int, float)):
         parts = [str(int(val))]
         if uom_str:
             parts.append(uom_str)
-        if code_str:
-            parts.append(code_str)
+        if display_code:
+            parts.append(display_code)
         return " ".join(parts)
     if val is not None and str(val).strip():
         parts = [str(val).strip()]
         if uom_str:
             parts.append(uom_str)
-        if code_str:
-            parts.append(code_str)
+        if display_code:
+            parts.append(display_code)
         return " ".join(parts)
     if code_str:
         return code_str
@@ -127,7 +131,7 @@ def normalize_class_airspace_geojson(raw_fc: dict[str, Any] | None) -> dict[str,
             continue
         lower_val = p.get("LOWER_VAL")
         lower_code = str(p.get("LOWER_CODE") or "").strip().upper()
-        is_surface = (lower_val == 0) or (lower_val is None and lower_code == "SFC")
+        is_surface = local_type not in ("CLASS_E5", "CLASS_E6") and ((lower_val == 0) or (lower_val is None and lower_code == "SFC"))
         lower_str = _format_airspace_alt(lower_val, p.get("LOWER_UOM"), lower_code, fallback="--")
         upper_str = _format_airspace_alt(p.get("UPPER_VAL"), p.get("UPPER_UOM") or "FT", p.get("UPPER_CODE"), fallback="Unlim")
         clean_feat = {
@@ -233,18 +237,15 @@ def parse_airspace_payload(
         name = c.get("NAME") or "Airspace"
         ident = c.get("IDENT") or ""
 
-        upper_str = "Unlim"
-        if isinstance(upper_val, (int, float)) and upper_val > -9000:
-            upper_str = f"{int(upper_val)} {upper_uom}".strip()
-        elif upper_val not in (None, -9998, -9999, "-9998", "-9999"):
-            upper_str = f"{upper_val} {upper_uom}".strip()
+        lower_str = _format_airspace_alt(lower_val, c.get("LOWER_UOM"), lower_code, fallback="--")
+        upper_str = _format_airspace_alt(upper_val, upper_uom, c.get("UPPER_CODE"), fallback="Unlim")
 
         entry = {
             "name": name,
             "class": cls or local_type or "SPECIAL",
             "local_type": local_type,
             "ident": ident,
-            "lower": f"{int(lower_val) if isinstance(lower_val, (int, float)) else lower_val} {c.get('LOWER_UOM') or ''} {lower_code}".strip(),
+            "lower": lower_str,
             "upper": upper_str,
             "lower_val": lower_val,
             "lower_code": lower_code,
@@ -254,7 +255,11 @@ def parse_airspace_payload(
             special_notes.append(entry)
             continue
 
-        if cls in ("B", "C", "D", "E") and (lower_val == 0 or lower_val is None and lower_code == "SFC"):
+        if cls == "E" and local_type in ("CLASS_E5", "CLASS_E6"):
+            overlying_shelves.append(entry)
+        elif cls == "E" and local_type in ("CLASS_E3", "CLASS_E4"):
+            special_notes.append(entry)
+        elif cls in ("B", "C", "D", "E") and (lower_val == 0 or (lower_val is None and lower_code == "SFC")):
             surface_controlled.append(entry)
         elif cls in ("B", "C", "D", "E"):
             overlying_shelves.append(entry)
@@ -307,7 +312,7 @@ def query_faa_airspace(lat: float, lon: float) -> dict[str, Any]:
             CLASS_AIRSPACE_URL,
             lat,
             lon,
-            "NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,IDENT,LOCAL_TYPE",
+            "NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE,IDENT,LOCAL_TYPE",
         )
     except Exception as exc:
         return parse_airspace_payload(lat, lon, [], [], degraded_reason=str(exc))

@@ -10,29 +10,29 @@ import {
   fetchSites,
   parseManualWeather,
   saveAircraft,
-} from "./api.js?v=84";
-import { getLaancSummary, renderAirspaceAndSolar } from "./airspace_view.js?v=84";
-import { renderChecklistPanel } from "./checklist_view.js?v=84";
-import { renderEnvelopePanel } from "./envelope_view.js?v=84";
-import { getInsuranceSummary, renderInsurancePanel } from "./insurance_view.js?v=84";
-import { initLaunchMap, setLaunchMapLoading, syncLaunchMapToBrief } from "./launch_map.js?v=84";
-import { renderTacticalMap } from "./map_view.js?v=84";
-import { getNightOpsSummary, renderNightOpsPanel, syncNightOpsFromOverride } from "./night_ops_view.js?v=84";
+} from "./api.js?v=85";
+import { getLaancSummary, renderAirspaceAndSolar } from "./airspace_view.js?v=85";
+import { renderChecklistPanel } from "./checklist_view.js?v=85";
+import { renderEnvelopePanel } from "./envelope_view.js?v=85";
+import { getInsuranceSummary, renderInsurancePanel } from "./insurance_view.js?v=85";
+import { initLaunchMap, setLaunchMapLoading, syncLaunchMapToBrief } from "./launch_map.js?v=85";
+import { renderTacticalMap } from "./map_view.js?v=85";
+import { getNightOpsSummary, renderNightOpsPanel, syncNightOpsFromOverride } from "./night_ops_view.js?v=85";
 import {
   getRecentMissionCount30d,
   refreshMissionList,
   renderMissionLogPanel,
   renderPrintableBrief,
   syncPendingMissions,
-} from "./mission_log.js?v=84";
-import { renderNwsPanel } from "./nws_view.js?v=84";
-import { renderRadarPanel } from "./radar_view.js?v=84";
-import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=84";
-import { renderTfrPanel } from "./tfr_view.js?v=84";
-import { updateTrafficLocation } from "./traffic_view.js?v=84";
-import { bindVoiceBriefButton } from "./voice_brief.js?v=84";
-import { escapeHtml, renderWeatherPanel, statusTagClass } from "./weather_view.js?v=84";
-import { renderWindyPanel } from "./windy_view.js?v=84";
+} from "./mission_log.js?v=85";
+import { renderNwsPanel } from "./nws_view.js?v=85";
+import { renderRadarPanel } from "./radar_view.js?v=85";
+import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=85";
+import { renderTfrPanel } from "./tfr_view.js?v=85";
+import { updateTrafficLocation } from "./traffic_view.js?v=85";
+import { bindVoiceBriefButton } from "./voice_brief.js?v=85";
+import { escapeHtml, renderWeatherPanel, statusTagClass } from "./weather_view.js?v=85";
+import { renderWindyPanel } from "./windy_view.js?v=85";
 
 const BRIEF_CACHE_KEY = "uas_brief_cache_v1";
 

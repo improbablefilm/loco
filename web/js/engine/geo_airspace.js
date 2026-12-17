@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=84";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=84";
+import * as db from "../db.js?v=85";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=85";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
@@ -277,55 +277,85 @@ function classRank(cls = "") {
   return 9;
 }
 
+function isZeroFloor(lowerVal, lowerCode) {
+  if (lowerVal === 0) return true;
+  const raw = lowerVal === null || lowerVal === undefined ? "" : String(lowerVal).trim().toUpperCase();
+  if (raw === "0" || raw === "000" || raw === "SFC") return true;
+  return raw === "" && lowerCode === "SFC";
+}
+
+function formatAirspaceAlt(val, uom, code, fallback = "") {
+  if (typeof val === "number" && val <= -9000) return "Unlim";
+  if ([-9998, -9999, "-9998", "-9999"].includes(val)) return "Unlim";
+  const uomStr = String(uom || "").trim();
+  const codeStr = String(code || "").trim().toUpperCase();
+  if (isZeroFloor(val, codeStr)) return "SFC";
+  if (val !== null && val !== undefined && String(val).trim() !== "") {
+    const valStr = typeof val === "number" && Number.isFinite(val) ? String(Math.round(val)) : String(val).trim();
+    const displayCode = codeStr === "SFC" ? "AGL" : codeStr;
+    return [valStr, uomStr, displayCode].filter(Boolean).join(" ");
+  }
+  return codeStr || fallback;
+}
+
 export function normalizeClassAirspaceGeojson(payload) {
-  const out = [];
+  const classOrder = { E: 0, D: 1, C: 2, B: 3 };
+  const items = [];
   for (const feat of payload?.features || []) {
-    const props = feat?.properties || {};
+    if (!feat || !feat.geometry) continue;
+    const props = feat.properties || {};
     const cls = String(props.CLASS || props.class || "").trim().toUpperCase();
-    const lowRaw = String(props.LOWER_VAL ?? "").trim().toUpperCase();
-    const lowUom = String(props.LOWER_UOM || "").trim().toUpperCase();
-    const highRaw = String(props.UPPER_VAL ?? "").trim().toUpperCase();
-    const highUom = String(props.UPPER_UOM || "").trim().toUpperCase();
+    const localType = String(props.LOCAL_TYPE || props.TYPE_CODE || "").trim().toUpperCase();
+    if (localType === "MODE C" || !["B", "C", "D", "E"].includes(cls)) continue;
+
     const lowerCode = String(props.LOWER_CODE || "").trim().toUpperCase();
+    const isSurface = !["CLASS_E5", "CLASS_E6"].includes(localType) && isZeroFloor(props.LOWER_VAL, lowerCode);
+    const controlledSurface = isSurface && !["CLASS_E3", "CLASS_E4"].includes(localType);
+    const lower = formatAirspaceAlt(props.LOWER_VAL, props.LOWER_UOM, lowerCode, "--");
+    const upper = formatAirspaceAlt(props.UPPER_VAL, props.UPPER_UOM || "FT", props.UPPER_CODE, "Unlim");
 
-    const lowerDesc = lowerCode === "SFC" || lowRaw === "0" ? "SFC" : `${lowRaw} ${lowUom}`.trim();
-    const upperDesc = `${highRaw} ${highUom}`.trim();
-    const isSurface = lowerCode === "SFC" || ["0", "000", "SFC"].includes(lowRaw);
-    const controlledSurface = isSurface && (cls === "B" || cls === "C" || cls === "D" || cls === "E");
-
-    out.push({
+    const cleanFeat = {
       type: "Feature",
       geometry: feat.geometry,
       properties: {
-        name: props.NAME || props.IDENT || `Class ${cls}`,
-        ident: props.IDENT || "",
+        name: String(props.NAME || props.IDENT || `Class ${cls}`),
+        ident: String(props.IDENT || ""),
         class: cls,
-        lower_desc: lowerDesc || "SFC",
-        upper_desc: upperDesc || "Unlim",
-        is_surface: isSurface,
-        controlled_surface: controlledSurface,
-        airspace_type: props.TYPE_CODE || "",
+        local_type: localType,
+        lower,
+        upper,
+        lower_val: props.LOWER_VAL ?? null,
+        lower_code: lowerCode,
+        is_surface: Boolean(isSurface),
+        controlled_surface: Boolean(controlledSurface),
       },
+    };
+    items.push({
+      surfaceKey: isSurface ? 1 : 0,
+      classKey: classOrder[cls] ?? 0,
+      feature: cleanFeat,
     });
   }
-  return out;
+  items.sort((a, b) => a.surfaceKey - b.surfaceKey || a.classKey - b.classKey);
+  return items.map((x) => x.feature);
 }
 
 export function normalizeUasfmGeojson(payload) {
   const out = [];
   for (const feat of payload?.features || []) {
-    const props = feat?.properties || {};
+    if (!feat || !feat.geometry) continue;
+    const props = feat.properties || {};
     const ceiling = toIntOrNull(props.CEILING);
     out.push({
       type: "Feature",
       geometry: feat.geometry,
       properties: {
-        ceiling,
-        unit: props.UNIT || "FT",
-        apt1_icao: props.APT1_ICAO || "",
-        apt1_name: props.APT1_NAME || "",
-        apt1_laanc: Boolean(Number(props.APT1_LAANC || 0)),
-        airspace_1: props.AIRSPACE_1 || "",
+        ceiling_ft: ceiling,
+        unit: String(props.UNIT || "Feet"),
+        airport_id: String(props.APT1_ICAO || props.APT1_FAAID || ""),
+        airport_name: String(props.APT1_NAME || ""),
+        airspace_class: String(props.AIRSPACE_1 || ""),
+        laanc_enabled: Boolean(Number(props.APT1_LAANC || 0)),
       },
     });
   }
@@ -380,19 +410,15 @@ export function parseAirspacePayload(lat, lon, uasfmPayload, classPayload, uasfm
     const name = c.NAME || "Airspace";
     const ident = c.IDENT || "";
 
-    let upperStr = "Unlim";
-    if (typeof upperVal === "number" && upperVal > -9000) {
-      upperStr = `${Math.round(upperVal)} ${upperUom}`.trim();
-    } else if (![null, undefined, -9998, -9999, "-9998", "-9999"].includes(upperVal)) {
-      upperStr = `${upperVal} ${upperUom}`.trim();
-    }
+    const lower = formatAirspaceAlt(lowerVal, c.LOWER_UOM, lowerCode, "--");
+    const upperStr = formatAirspaceAlt(upperVal, upperUom, c.UPPER_CODE, "Unlim");
 
     const entry = {
       name,
       class: cls || localType || "SPECIAL",
       local_type: localType,
       ident,
-      lower: `${typeof lowerVal === "number" ? Math.round(lowerVal) : lowerVal ?? ""} ${c.LOWER_UOM || ""} ${lowerCode}`.trim(),
+      lower,
       upper: upperStr,
       lower_val: lowerVal,
       lower_code: lowerCode,
@@ -403,8 +429,11 @@ export function parseAirspacePayload(lat, lon, uasfmPayload, classPayload, uasfm
       continue;
     }
 
-    const isSurface = lowerVal === 0 || String(lowerVal) === "0" || ((lowerVal === null || lowerVal === undefined) && lowerCode === "SFC") || lowerCode === "SFC";
-    if (["B", "C", "D", "E"].includes(cls) && isSurface) {
+    if (cls === "E" && ["CLASS_E5", "CLASS_E6"].includes(localType)) {
+      overlyingShelves.push(entry);
+    } else if (cls === "E" && ["CLASS_E3", "CLASS_E4"].includes(localType)) {
+      specialNotes.push(entry);
+    } else if (["B", "C", "D", "E"].includes(cls) && isZeroFloor(lowerVal, lowerCode)) {
       surfaceControlled.push(entry);
     } else if (["B", "C", "D", "E"].includes(cls)) {
       overlyingShelves.push(entry);
@@ -491,9 +520,9 @@ function bboxQueryParams(lat, lon, radiusDeg, outFields, extraWhere = null) {
 export async function queryFaaAirspace(lat, lon, radiusDeg = 0.25) {
   const [uasfmRes, classRes, uasfmBboxRes, classBboxRes] = await Promise.allSettled([
     fetchJsonWithTimeout(`${UASFM_URL}?${pointQueryParams(lat, lon, "CEILING,UNIT,MAP_EFF,APT1_FAAID,APT1_ICAO,APT1_NAME,APT1_LAANC,AIRSPACE_1,APT2_FAAID,APT2_ICAO,APT2_NAME,APT2_LAANC,AIRSPACE_2")}`),
-    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${pointQueryParams(lat, lon, "NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,IDENT,LOCAL_TYPE")}`),
-    fetchJsonWithTimeout(`${UASFM_URL}?${bboxQueryParams(lat, lon, Math.min(radiusDeg, 0.22), "CEILING,UNIT,APT1_ICAO,APT1_NAME,APT1_LAANC,AIRSPACE_1")}`),
-    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${bboxQueryParams(lat, lon, radiusDeg, "NAME,IDENT,CLASS,LOCAL_TYPE,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM", "LOWER_CODE='SFC' OR LOWER_VAL='0'")}`),
+    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${pointQueryParams(lat, lon, "NAME,CLASS,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE,IDENT,LOCAL_TYPE")}`),
+    fetchJsonWithTimeout(`${UASFM_URL}?${bboxQueryParams(lat, lon, Math.min(radiusDeg, 0.22), "CEILING,UNIT,APT1_ICAO,APT1_FAAID,APT1_NAME,APT1_LAANC,AIRSPACE_1")}`),
+    fetchJsonWithTimeout(`${CLASS_AIRSPACE_URL}?${bboxQueryParams(lat, lon, radiusDeg, "NAME,IDENT,CLASS,LOCAL_TYPE,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE", "CLASS IN ('B','C','D','E')")}`),
   ]);
 
   const errors = [];

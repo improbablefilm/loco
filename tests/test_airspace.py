@@ -160,6 +160,92 @@ class TestAirspace(unittest.TestCase):
         self.assertEqual(props["airport_name"], "Denver Intl")
         self.assertTrue(props["laanc_enabled"])
 
+    def test_class_e2_surface_vs_e4_extension_and_e5_transition(self):
+        # 1. Class E5 transition shelves (700/1200 FT LOWER_CODE="SFC") + overlying Class B => Class G surface
+        e5_and_b = [
+            {
+                "NAME": "STATE CLASS E5",
+                "CLASS": "E",
+                "LOWER_VAL": 1200,
+                "LOWER_UOM": "FT",
+                "LOWER_CODE": "SFC",
+                "UPPER_VAL": -9998,
+                "UPPER_UOM": None,
+                "UPPER_CODE": None,
+                "IDENT": None,
+                "LOCAL_TYPE": "CLASS_E5",
+            },
+            {
+                "NAME": "METRO CLASS E5",
+                "CLASS": "E",
+                "LOWER_VAL": 700,
+                "LOWER_UOM": "FT",
+                "LOWER_CODE": "SFC",
+                "UPPER_VAL": -9998,
+                "UPPER_UOM": None,
+                "UPPER_CODE": None,
+                "IDENT": None,
+                "LOCAL_TYPE": "CLASS_E5",
+            },
+            {
+                "NAME": "METRO CLASS B",
+                "CLASS": "B",
+                "LOWER_VAL": 1200,
+                "LOWER_UOM": "FT",
+                "LOWER_CODE": "MSL",
+                "UPPER_VAL": 10000,
+                "UPPER_UOM": "FT",
+                "UPPER_CODE": "MSL",
+                "IDENT": "DEN",
+                "LOCAL_TYPE": "CLASS_B",
+            },
+        ]
+        res_g = parse_airspace_payload(39.95, -104.75, [], e5_and_b)
+        self.assertFalse(res_g["laanc_likely_required"])
+        self.assertEqual(res_g["surface_controlled"], [])
+        self.assertIn("Class G", res_g["surface_summary"])
+        self.assertEqual(len(res_g["overlying_shelves"]), 3)
+        self.assertEqual(res_g["overlying_shelves"][1]["lower"], "700 FT AGL")
+
+        # 2. Class E4 surface extension to Class D does not trigger Part 107.41 LAANC
+        e4_attrs = [
+            {
+                "NAME": "TEST CLASS E4",
+                "CLASS": "E",
+                "LOWER_VAL": 0,
+                "LOWER_UOM": "FT",
+                "LOWER_CODE": "SFC",
+                "UPPER_VAL": -9998,
+                "UPPER_UOM": None,
+                "UPPER_CODE": None,
+                "IDENT": "TST",
+                "LOCAL_TYPE": "CLASS_E4",
+            }
+        ]
+        res_e4 = parse_airspace_payload(39.95, -104.75, [], e4_attrs)
+        self.assertFalse(res_e4["laanc_likely_required"])
+        self.assertEqual(len(res_e4["special_notes"]), 1)
+        self.assertEqual(res_e4["special_notes"][0]["lower"], "SFC")
+
+        # 3. Class E2 airport surface area DOES trigger controlled surface airspace
+        e2_attrs = [
+            {
+                "NAME": "TEST AIRPORT CLASS E2",
+                "CLASS": "E",
+                "LOWER_VAL": 0,
+                "LOWER_UOM": "FT",
+                "LOWER_CODE": "SFC",
+                "UPPER_VAL": -9998,
+                "UPPER_UOM": None,
+                "UPPER_CODE": None,
+                "IDENT": "TST",
+                "LOCAL_TYPE": "CLASS_E2",
+            }
+        ]
+        res_e2 = parse_airspace_payload(39.95, -104.75, [], e2_attrs)
+        self.assertTrue(res_e2["laanc_likely_required"])
+        self.assertEqual(len(res_e2["surface_controlled"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
