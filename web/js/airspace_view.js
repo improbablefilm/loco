@@ -8,8 +8,8 @@ import {
   detectClientPlatform,
   getCompatibleFcProviders,
   getLaancProviderById,
-} from "./laanc_providers.js?v=83";
-import { escapeHtml } from "./weather_view.js?v=83";
+} from "./laanc_providers.js?v=84";
+import { escapeHtml } from "./weather_view.js?v=84";
 
 const LAANC_PREF_KEY = "uas_loco_laanc_v2";
 

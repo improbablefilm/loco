@@ -525,8 +525,8 @@ class TestMissionsAndPwa(unittest.TestCase):
         coords_py = (repo_root / "core" / "coords.py").read_text(encoding="utf-8")
 
         self.assertTrue(scope_js.exists())
-        self.assertIn('"/js/scope.js?v=83"', sw_js)
-        self.assertIn('uas-part107-v83', sw_js)
+        self.assertIn('"/js/scope.js?v=84"', sw_js)
+        self.assertIn('uas-part107-v84', sw_js)
         # Ensure Primary Verification links were removed and prominent RPIC Decision Authority notice is present
         footer_block = index_html.split('<footer class="doc-footer">', 1)[1].split("</footer>", 1)[0]
         self.assertIn("rpic-authority-box", footer_block)
@@ -576,7 +576,7 @@ class TestMissionsAndPwa(unittest.TestCase):
 
         self.assertTrue(launch_js_path.exists())
         launch_js = launch_js_path.read_text(encoding="utf-8")
-        self.assertIn('"/js/launch_map.js?v=83"', sw_js)
+        self.assertIn('"/js/launch_map.js?v=84"', sw_js)
         # Ensure Launch Map code body stays pure (no weather radar, TFR, airspace, or ADS-B layers)
         launch_code_body = launch_js.split("\n", 1)[1]
         for forbidden in ("mesonet", "nexrad", "FeatureServer", "UASFM", "tfr", "adsb", "flightaware", "windy"):
@@ -679,7 +679,7 @@ class TestMissionsAndPwa(unittest.TestCase):
         for clutter in ("Payload / Sensor", "envelope-bestfor-row", "Ops Notes"):
             self.assertNotIn(clutter, envelope_js)
         self.assertTrue((repo_root / "web" / "js" / "laanc_providers.js").exists())
-        self.assertIn('"/js/laanc_providers.js?v=83"', sw_js)
+        self.assertIn('"/js/laanc_providers.js?v=84"', sw_js)
 
         checklist_js = (repo_root / "web" / "js" / "checklist_view.js").read_text(encoding="utf-8")
         for brand in ("Aloft", "UASidekick", "AutoPylot", "FlyFreely", "SkyWatch"):
@@ -732,7 +732,7 @@ class TestMissionsAndPwa(unittest.TestCase):
             rel_imports = re.findall(r'from\s+"(\.\.?/[^"]+)"', txt)
             for target in rel_imports:
                 self.assertTrue(
-                    target.endswith(".js?v=83"),
+                    target.endswith(".js?v=84"),
                     f"{js_file.name} has unversioned or mismatched import: {target}",
                 )
 

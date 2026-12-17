@@ -134,31 +134,6 @@ function buildUpstreamRequest(url) {
     };
   }
 
-  if (target === "opensky") {
-    const lat = Number(sp.get("lat"));
-    const lon = Number(sp.get("lon"));
-    const dist = Math.max(1, Math.min(50, Math.round(Number(sp.get("dist") || 15))));
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-      throw new Error("Invalid coordinates for OpenSky query");
-    }
-    const latNum = Number(lat.toFixed(2));
-    const lonNum = Number(lon.toFixed(2));
-    const latKey = latNum.toFixed(2);
-    const lonKey = lonNum.toFixed(2);
-    const dlat = dist / 60.0;
-    const dlon = dist / (60.0 * Math.max(0.2, Math.abs(Math.cos((latNum * Math.PI) / 180))));
-    const lamin = (latNum - dlat).toFixed(2);
-    const lomin = (lonNum - dlon).toFixed(2);
-    const lamax = (latNum + dlat).toFixed(2);
-    const lomax = (lonNum + dlon).toFixed(2);
-    return {
-      url: `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`,
-      cacheKey: `${CANONICAL_ORIGIN}/api/proxy?target=opensky&lat=${latKey}&lon=${lonKey}&dist=${dist}`,
-      ttl: 45,
-      accept: "application/json",
-    };
-  }
-
   if (target === "nominatim") {
     const u = new URL("https://nominatim.openstreetmap.org/search");
     for (const key of ["q", "postalcode", "limit", "addressdetails"]) {

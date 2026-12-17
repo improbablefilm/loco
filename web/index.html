@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/vendor/leaflet.css?v=83">
-  <link rel="stylesheet" href="/css/styles.css?v=83">
+  <link rel="stylesheet" href="/vendor/leaflet.css?v=84">
+  <link rel="stylesheet" href="/css/styles.css?v=84">
   <link rel="stylesheet" href="/css/print.css" media="print">
 </head>
 
@@ -461,7 +461,7 @@
         <div class="panel-header">
           <h2>Airspace Traffic Map (Live ADS-B)</h2>
           <div class="inline-row">
-            <div class="filter-bar" style="margin:0;">
+            <div id="traffic-mode-group" class="filter-bar" style="margin:0;">
               <button type="button" class="filter-btn active" data-traffic-mode="adsb">Live ADS-B</button>
               <button type="button" class="filter-btn" data-traffic-mode="airplanes">Airplanes.live</button>
             </div>
@@ -470,7 +470,7 @@
           </div>
         </div>
         <div class="map-subbar">
-          <div class="inline-row">
+          <div id="traffic-adsb-controls" class="inline-row">
             <div class="filter-bar" style="margin:0;">
               <button type="button" class="filter-btn" data-traffic-radius="5">5 NM</button>
               <button type="button" class="filter-btn active" data-traffic-radius="15">15 NM</button>
@@ -478,7 +478,7 @@
             </div>
             <button type="button" id="btn-refresh-traffic" class="btn btn-secondary btn-sm">Refresh</button>
             <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-              <input type="checkbox" id="chk-traffic-autopoll" checked> Live 15s
+              <input type="checkbox" id="chk-traffic-autopoll" checked> Live 30s
             </label>
           </div>
           <span id="traffic-map-status" class="mono muted">--</span>
@@ -706,9 +706,9 @@
   <div id="toast" class="toast hidden"></div>
   <section id="print-brief-sheet" class="print-only" aria-hidden="true"></section>
 
-  <script src="/vendor/leaflet.js?v=83"></script>
-  <script src="/js/sw_register.js?v=83"></script>
-  <script type="module" src="/js/app.js?v=83"></script>
+  <script src="/vendor/leaflet.js?v=84"></script>
+  <script src="/js/sw_register.js?v=84"></script>
+  <script type="module" src="/js/app.js?v=84"></script>
 </body>
 
 </html>
