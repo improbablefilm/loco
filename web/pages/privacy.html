@@ -45,7 +45,9 @@
       <p>
         You retain full custody of your data and can back up, restore, or erase everything at any time from the Mission Log
         section using <strong>Export .db</strong>, <strong>Import .db</strong>, <strong>Export CSV/JSON</strong>, or
-        <strong>Clear All Data</strong>.
+        <strong>Clear All Data</strong>. Because browser storage is scoped per origin, <code>https://runloco.org</code>
+        is enforced as the canonical apex origin (<code>www.runloco.org</code> redirects via <code>301</code>) so your
+        <code>IndexedDB</code> database and <code>localStorage</code> remain unified.
       </p>
     </section>
 
@@ -53,18 +55,20 @@
       <h2 class="panel-title">3. Upstream Live Telemetry &amp; Stateless CORS Relay</h2>
       <p>
         When you run a preflight brief, your browser requests live environmental and airspace data directly from CORS-enabled
-        providers (NOAA/NWS <code>api.weather.gov</code>, Open-Meteo <code>api.open-meteo.com</code>, FAA ArcGIS FeatureServer
-        <code>services6.arcgis.com</code>, and OpenSky fallback) and retrieves feeds that block direct browser CORS through
-        L.O.C.O.'s stateless Cloudflare Workers / Pages relay at <code>/api/proxy</code>:
+        providers (NOAA/NWS <code>api.weather.gov</code>, Open-Meteo <code>api.open-meteo.com</code>, and FAA ArcGIS
+        FeatureServer <code>services6.arcgis.com</code>), loads live manned aircraft radar directly from your browser
+        via the embedded <strong>Airplanes.live</strong> viewer (<code>globe.airplanes.live</code>) with zero
+        <code>/api/proxy</code> ADS-B calls, and retrieves feeds that block direct browser CORS through L.O.C.O.'s
+        stateless Cloudflare Workers / Pages relay at <code>/api/proxy</code>:
       </p>
       <ul>
         <li>Aviation Weather Center (<code>aviationweather.gov</code>) — METAR, TAF, Station Info</li>
         <li>Federal Aviation Administration (<code>tfr.faa.gov</code>) — TFR WFS Polygons &amp; NOTAM Export List</li>
-        <li>Live ADS-B Community Feed (<code>api.adsb.lol</code> / <code>opendata.adsb.fi</code>) — Regional Low-Altitude Traffic</li>
         <li>OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>) — US City / ZIP / Address Search</li>
       </ul>
       <p>
-        The <code>/api/proxy</code> Cloudflare edge handler maintains an explicit upstream allowlist, sets no cookies,
+        The <code>/api/proxy</code> Cloudflare edge handler enforces strict origin allowlisting (<code>https://runloco.org</code>)
+        and <code>Sec-Fetch-Site: cross-site</code> blocking alongside an explicit upstream allowlist, sets no cookies,
         writes zero application logs, and stores zero request payloads.
       </p>
     </section>

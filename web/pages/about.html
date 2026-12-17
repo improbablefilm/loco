@@ -49,10 +49,11 @@
     <section class="panel" style="padding:18px 20px; margin-bottom:16px;">
       <h2 class="panel-title">Open Source License &amp; Architecture</h2>
       <p>
-        L.O.C.O. is open-source software released under the <strong>MIT License</strong>. It runs live as a
-        zero-backend static PWA hosted on Cloudflare Workers / Pages (<a href="https://runloco.org">runloco.org</a>)
-        with an embedded WebAssembly SQLite database, or locally via the standalone Python HTTP server included in
-        the repository for offline/air-gapped field kits.
+        L.O.C.O. is open-source software released under the <strong>MIT License</strong>. The public Cloudflare
+        Workers / Pages PWA (<a href="https://runloco.org">runloco.org</a>) runs with zero backend, direct browser-side
+        <strong>Airplanes.live</strong> traffic radar, and an embedded WebAssembly SQLite database, while running locally
+        via the standalone Python HTTP server included in the repository (<code>python3 server.py</code>) adds
+        offline/air-gapped field support and structured ADS-B JSON altitude tables.
       </p>
       <p class="mono" style="font-size:0.82rem; color:var(--muted);">
         Source: <a href="https://github.com/improbablefilm/loco" target="_blank" rel="noopener">github.com/improbablefilm/loco</a>
