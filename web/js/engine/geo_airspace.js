@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=87";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=87";
+import * as db from "../db.js?v=88";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=88";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
@@ -12,6 +12,7 @@ const CLASS_AIRSPACE_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Class_Airspace/FeatureServer/0/query";
 
 const TRAFFIC_MEM_CACHE = new Map();
+let ADSB_COOLDOWN_UNTIL_MS = 0;
 
 async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
   const ctrl = new AbortController();
@@ -713,51 +714,80 @@ export async function fetchLiveTraffic({ lat, lon, radiusNm = 15.0 }) {
   try {
     const dbHit = db.getCache(`traffic:${cacheKey}`);
     if (dbHit) {
-      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: now + 25000, val: dbHit });
+      TRAFFIC_MEM_CACHE.set(cacheKey, { exp: now + 30000, val: dbHit });
       return { ...dbHit, cached: true };
     }
   } catch {
     // Ignore DB cache errors
   }
 
-  const errors = [];
-  // 1. Primary: api.adsb.lol (via /api/proxy with 2-decimal coalesced coords & 25s cache)
+  if (Date.now() < ADSB_COOLDOWN_UNTIL_MS) {
+    const retryAfter = Math.max(1, Math.ceil((ADSB_COOLDOWN_UNTIL_MS - Date.now()) / 1000));
+    return {
+      ...summarizeTraffic([], rad, "api.adsb.lol (Cooldown)", "rate_limited", "Cooling down to respect ADS-B rate limit."),
+      retry_after: retryAfter,
+      cached: false,
+    };
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
   try {
     const proxyUrl = `/api/proxy?target=adsb_lol&lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&dist=${Math.round(rad)}`;
-    const data = await fetchJsonWithTimeout(proxyUrl, 9000);
+    const resp = await fetch(proxyUrl, {
+      headers: { Accept: "application/json" },
+      signal: ctrl.signal,
+    });
+
+    if (resp.status === 429) {
+      let retryRaw = resp.headers.get("Retry-After");
+      try {
+        const errJson = await resp.json();
+        if (!retryRaw && errJson?.retry_after != null) {
+          retryRaw = String(errJson.retry_after);
+        }
+      } catch {
+        // Ignore non-JSON body
+      }
+      let sec = Number(retryRaw);
+      if (!Number.isFinite(sec)) {
+        const dt = Date.parse(String(retryRaw || ""));
+        sec = Number.isFinite(dt) ? (dt - Date.now()) / 1000 : 120;
+      }
+      const retrySec = Math.max(30, Math.ceil(sec || 120));
+      ADSB_COOLDOWN_UNTIL_MS = Date.now() + retrySec * 1000;
+      return {
+        ...summarizeTraffic([], rad, "api.adsb.lol (Cooldown)", "rate_limited", `Rate limit reached — wait ${retrySec}s before retrying.`),
+        retry_after: retrySec,
+        cached: false,
+      };
+    }
+
+    if (resp.status === 503) {
+      return {
+        ...summarizeTraffic([], rad, "Airplanes.live Radar", "unconfigured", "ADS-B API key is not configured on this server."),
+        cached: false,
+      };
+    }
+
+    if (!resp.ok) {
+      return summarizeTraffic([], rad, "Unavailable", "error", `HTTP ${resp.status}`);
+    }
+
+    const data = await resp.json();
     const rawAc = data?.ac || data?.aircraft || [];
     const norm = rawAc.map((a) => normalizeAdsbV2Aircraft(a, lat, lon)).filter(Boolean);
     const result = summarizeTraffic(norm, rad, "api.adsb.lol (Live ADS-B)");
-    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 25000, val: result });
+    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 30000, val: result });
     try {
-      db.setCache(`traffic:${cacheKey}`, result, 25.0);
+      db.setCache(`traffic:${cacheKey}`, result, 30.0);
     } catch {
       // Ignore cache write errors
     }
     return { ...result, cached: false };
   } catch (err) {
-    errors.push(`adsb_lol: ${err?.message || err}`);
+    return summarizeTraffic([], rad, "Unavailable", "error", err?.message || String(err));
+  } finally {
+    clearTimeout(timer);
   }
-
-  // 2. Fallback: OpenSky Network (direct CORS)
-  try {
-    const dlat = rad / 60.0;
-    const dlon = rad / (60.0 * Math.max(0.2, Math.abs(Math.cos((lat * Math.PI) / 180))));
-    const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dlat).toFixed(4)}&lomin=${(lon - dlon).toFixed(4)}&lamax=${(lat + dlat).toFixed(4)}&lomax=${(lon + dlon).toFixed(4)}`;
-    const data = await fetchJsonWithTimeout(osUrl, 9000);
-    const states = data?.states || [];
-    const norm = states.map((s) => normalizeOpenskyState(s, lat, lon)).filter(Boolean);
-    const result = summarizeTraffic(norm, rad, "opensky-network.org (ADS-B fallback)");
-    TRAFFIC_MEM_CACHE.set(cacheKey, { exp: Date.now() + 25000, val: result });
-    try {
-      db.setCache(`traffic:${cacheKey}`, result, 25.0);
-    } catch {
-      // Ignore cache write errors
-    }
-    return { ...result, cached: false };
-  } catch (err) {
-    errors.push(`OpenSky: ${err?.message || err}`);
-  }
-
-  return summarizeTraffic([], rad, "Unavailable", "error", errors.join("; "));
 }

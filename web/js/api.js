@@ -1,12 +1,12 @@
 /** Backend REST / Standalone PWA Dual-Mode API Client Helpers */
 
-import { isStandalonePwaRuntime } from "./scope.js?v=87";
+import { isStandalonePwaRuntime } from "./scope.js?v=88";
 
 let _pwaBackendPromise = null;
 
 function getPwaBackend() {
   if (!_pwaBackendPromise) {
-    _pwaBackendPromise = import("./engine/pwa_backend.js?v=87");
+    _pwaBackendPromise = import("./engine/pwa_backend.js?v=88");
   }
   return _pwaBackendPromise;
 }

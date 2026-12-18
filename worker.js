@@ -13,7 +13,7 @@ export default {
         return onRequestOptions({ request });
       }
       if (request.method === "GET") {
-        return onRequestGet({ request });
+        return onRequestGet({ request, env });
       }
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
         status: 405,

@@ -1,8 +1,8 @@
 /** Live Airspace & Manned Aircraft Traffic Map (FlightAware-style ADS-B + Airplanes.live embed) */
 
-import { fetchLiveTraffic } from "./api.js?v=87";
-import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=87";
-import { escapeHtml } from "./weather_view.js?v=87";
+import { fetchLiveTraffic } from "./api.js?v=88";
+import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=88";
+import { escapeHtml } from "./weather_view.js?v=88";
 
 const NM_TO_METERS = 1852.0;
 const INITIAL_LOC = getDefaultFallbackCoords();
@@ -15,6 +15,9 @@ const trafficState = {
   mode: isStandalonePwaRuntime() ? "airplanes" : "adsb", // "adsb" | "airplanes"
   filter: "ALL", // "ALL" | "LOW" | "CLOSE" | "HELI"
   autoPoll: !isStandalonePwaRuntime(),
+  loading: false,
+  hasLoadedJson: false,
+  cooldownUntilMs: 0,
   pollTimer: null,
   lastPayload: null,
   lastEmbedKey: null,
@@ -87,7 +90,7 @@ function renderMap() {
   const statusEl = document.getElementById("traffic-map-status");
   if (!canvas || !embedWrap) return;
 
-  const isAdsb = !isStandalonePwaRuntime() && trafficState.mode === "adsb";
+  const isAdsb = trafficState.mode === "adsb";
   canvas.classList.toggle("hidden", !isAdsb);
   embedWrap.classList.toggle("hidden", isAdsb);
 
@@ -199,38 +202,119 @@ function renderTrafficTable() {
   const badge = document.getElementById("traffic-count-badge");
   if (!box) return;
 
-  if (isStandalonePwaRuntime()) {
+  const isPwa = isStandalonePwaRuntime();
+  const coordsStr = `${trafficState.lat.toFixed(4)}, ${trafficState.lon.toFixed(4)}`;
+
+  if (trafficState.loading) {
     if (badge) {
-      badge.textContent = "RADAR MODE";
+      badge.textContent = "LOADING";
       badge.className = "tag tag-info";
     }
-    const coordsStr = `${trafficState.lat.toFixed(4)}, ${trafficState.lon.toFixed(4)}`;
-    box.innerHTML = `
-      <div class="comparison-note" style="border-left-color:var(--info); margin-bottom:12px;">
-        <strong>Direct Browser Radar Active (${escapeHtml(trafficState.label || coordsStr)}):</strong>
-        Real-time manned aircraft and rotorcraft around <code>${escapeHtml(coordsStr)}</code> are rendered
-        directly in the <strong>Airplanes.live</strong> radar view from your browser IP with zero cloud rate limits.
-      </div>
-      <p style="margin:0 0 10px;">
-        Click any aircraft target directly on the Airplanes.live radar map to inspect barometric/geometric altitude,
-        groundspeed, track, squawk, and aircraft type prior to launch.
-      </p>
-      <p class="muted" style="margin:0 0 12px;">
-        Structured ADS-B JSON altitude tables and automated proximity sorting require running L.O.C.O. locally
-        (<code>python3 server.py</code>) due to third-party ADS-B API restrictions on shared cloud egress IPs.
-      </p>
-      <div class="inline-row">
-        <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open FlightAware Live ↗</a>
-        <a href="/pages/about.html" class="btn btn-secondary btn-sm">Local Workstation Setup</a>
-      </div>
-    `;
+    box.innerHTML = `<p class="muted">Querying live ADS-B traffic...</p>`;
     return;
   }
 
   const payload = trafficState.lastPayload;
   if (!payload) {
-    if (badge) badge.textContent = "LOADING";
+    if (isPwa) {
+      if (badge) {
+        badge.textContent = "ON DEMAND";
+        badge.className = "tag tag-info";
+      }
+      box.innerHTML = `
+        <div class="comparison-note" style="border-left-color:var(--info); margin-bottom:12px;">
+          <strong>On-Demand Traffic Telemetry (${escapeHtml(trafficState.label || coordsStr)}):</strong>
+          Structured altitude, groundspeed, and helicopter telemetry loads on demand via <strong>adsb.lol</strong>
+          (30s cache) to respect API limits.
+        </div>
+        <p class="muted" style="margin:0 0 12px;">
+          Continuous live radar on the left runs directly in your browser via <strong>Airplanes.live</strong> with zero rate limits.
+        </p>
+        <div class="inline-row">
+          <button type="button" class="btn btn-primary btn-sm" data-traffic-load-now>Load Nearby Traffic</button>
+          <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">FlightAware Live ↗</a>
+        </div>
+      `;
+      box.querySelector("[data-traffic-load-now]")?.addEventListener("click", () => {
+        pollTraffic();
+      });
+      return;
+    }
+    if (badge) {
+      badge.textContent = "LOADING";
+      badge.className = "tag tag-info";
+    }
     box.innerHTML = `<p class="muted">Querying live ADS-B traffic...</p>`;
+    return;
+  }
+
+  if (payload.status === "rate_limited") {
+    const waitSec = Math.max(1, Math.ceil((trafficState.cooldownUntilMs - Date.now()) / 1000) || Number(payload.retry_after) || 60);
+    const cooling = Date.now() < trafficState.cooldownUntilMs;
+    if (badge) {
+      badge.textContent = "COOLDOWN";
+      badge.className = "tag tag-caution";
+    }
+    box.innerHTML = `
+      <div class="comparison-note" style="border-left-color:var(--caution); margin-bottom:12px;">
+        <strong>ADS-B Rate Limit Cooldown:</strong>
+        Waiting approximately <span class="mono">${waitSec}s</span> before the next request to protect the free <strong>adsb.lol</strong> API key.
+      </div>
+      <p class="muted" style="margin:0 0 12px;">
+        Live radar on the left remains active via <strong>Airplanes.live</strong>.
+      </p>
+      <div class="inline-row">
+        <button type="button" class="btn btn-secondary btn-sm" data-traffic-load-now ${cooling ? "disabled" : ""}>${cooling ? `Wait ${waitSec}s` : "Retry Traffic Data"}</button>
+        <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">FlightAware Live ↗</a>
+      </div>
+    `;
+    box.querySelector("[data-traffic-load-now]")?.addEventListener("click", () => {
+      pollTraffic();
+    });
+    return;
+  }
+
+  if (payload.status === "unconfigured") {
+    if (badge) {
+      badge.textContent = "RADAR MODE";
+      badge.className = "tag tag-info";
+    }
+    box.innerHTML = `
+      <div class="comparison-note" style="border-left-color:var(--info); margin-bottom:12px;">
+        <strong>Direct Browser Radar Active (${escapeHtml(trafficState.label || coordsStr)}):</strong>
+        Live manned aircraft are displayed in the <strong>Airplanes.live</strong> radar view with zero cloud rate limits.
+      </div>
+      <p class="muted" style="margin:0 0 12px;">
+        To enable the structured JSON traffic table on Cloudflare, set <code>ADSB_LOL_API_KEY</code> in Workers &amp; Pages → Variables and Secrets.
+      </p>
+      <div class="inline-row">
+        <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open FlightAware Live ↗</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (payload.status === "error") {
+    if (badge) {
+      badge.textContent = "UNAVAILABLE";
+      badge.className = "tag tag-caution";
+    }
+    box.innerHTML = `
+      <div class="comparison-note" style="border-left-color:var(--caution); margin-bottom:12px;">
+        <strong>Traffic Data Temporarily Unavailable:</strong>
+        ${escapeHtml(payload.error || "Unable to reach upstream ADS-B feed.")}
+      </div>
+      <p class="muted" style="margin:0 0 12px;">
+        Continuous live radar on the left remains active via <strong>Airplanes.live</strong>.
+      </p>
+      <div class="inline-row">
+        <button type="button" class="btn btn-secondary btn-sm" data-traffic-load-now>Retry Traffic Data</button>
+        <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">FlightAware Live ↗</a>
+      </div>
+    `;
+    box.querySelector("[data-traffic-load-now]")?.addEventListener("click", () => {
+      pollTraffic();
+    });
     return;
   }
 
@@ -305,9 +389,17 @@ function renderTrafficTable() {
     </div>
 
     <div class="muted" style="margin-top:6px;">
-      FlightAware blocks iframe embedding (<code>SAMEORIGIN</code>); live markers use open ADS-B with direct <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener">FlightAware Live</a> links.
+      ${
+        isPwa
+          ? `On-demand <strong>adsb.lol</strong> snapshot (30s cache). Continuous live radar on left via <strong>Airplanes.live</strong>. <button type="button" class="btn btn-secondary btn-sm" style="margin-left:6px;" data-traffic-load-now>Refresh Traffic</button>`
+          : `FlightAware blocks iframe embedding (<code>SAMEORIGIN</code>); live markers use open ADS-B with direct <a href="https://www.flightaware.com/live/" target="_blank" rel="noopener">FlightAware Live</a> links.`
+      }
     </div>
   `;
+
+  box.querySelector("[data-traffic-load-now]")?.addEventListener("click", () => {
+    pollTraffic();
+  });
 
   box.querySelectorAll("[data-traffic-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -336,11 +428,18 @@ function renderTrafficTable() {
 function syncTrafficControls() {
   const isPwa = isStandalonePwaRuntime();
   if (isPwa) {
-    trafficState.mode = "airplanes";
     trafficState.autoPoll = false;
   }
-  document.getElementById("traffic-mode-group")?.classList.toggle("hidden", isPwa);
-  document.getElementById("traffic-adsb-controls")?.classList.toggle("hidden", isPwa);
+  document.getElementById("traffic-mode-group")?.classList.remove("hidden");
+  document.getElementById("traffic-adsb-controls")?.classList.remove("hidden");
+  document.getElementById("wrap-traffic-autopoll")?.classList.toggle("hidden", isPwa);
+
+  const refreshBtn = document.getElementById("btn-refresh-traffic");
+  if (refreshBtn) {
+    const cooling = Date.now() < trafficState.cooldownUntilMs;
+    refreshBtn.disabled = trafficState.loading || cooling;
+    refreshBtn.textContent = trafficState.loading ? "Loading..." : cooling ? "Cooldown" : "Refresh Traffic";
+  }
 
   document.querySelectorAll("[data-traffic-mode]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-traffic-mode") === trafficState.mode);
@@ -351,16 +450,27 @@ function syncTrafficControls() {
 }
 
 async function pollTraffic() {
-  if (isStandalonePwaRuntime() || navigator.onLine === false) return;
+  if (trafficState.loading || navigator.onLine === false) return;
+  if (Date.now() < trafficState.cooldownUntilMs) {
+    renderTrafficTable();
+    syncTrafficControls();
+    return;
+  }
+  trafficState.loading = true;
+  syncTrafficControls();
+  renderTrafficTable();
   try {
     const data = await fetchLiveTraffic({
       lat: trafficState.lat,
       lon: trafficState.lon,
       radiusNm: trafficState.radiusNm,
     });
+    if (data?.status === "rate_limited") {
+      trafficState.cooldownUntilMs = Date.now() + (Number(data.retry_after) || 120) * 1000;
+    } else if (data?.status === "ok") {
+      trafficState.hasLoadedJson = true;
+    }
     trafficState.lastPayload = data;
-    renderMap();
-    renderTrafficTable();
   } catch (err) {
     trafficState.lastPayload = {
       status: "error",
@@ -373,6 +483,9 @@ async function pollTraffic() {
       nearest_airborne_nm: null,
       aircraft: [],
     };
+  } finally {
+    trafficState.loading = false;
+    syncTrafficControls();
     renderMap();
     renderTrafficTable();
   }
@@ -393,18 +506,20 @@ function bindTrafficControlsOnce() {
   if (trafficState.controlsBound) return;
   trafficState.controlsBound = true;
 
-  if (isStandalonePwaRuntime()) {
-    trafficState.mode = "airplanes";
+  const isPwa = isStandalonePwaRuntime();
+  if (isPwa) {
     trafficState.autoPoll = false;
-    syncTrafficControls();
-    return;
   }
 
   document.querySelectorAll("[data-traffic-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      trafficState.mode = btn.getAttribute("data-traffic-mode") || "adsb";
+      const nextMode = btn.getAttribute("data-traffic-mode") || "adsb";
+      trafficState.mode = nextMode;
       syncTrafficControls();
       renderMap();
+      if (isPwa && nextMode === "adsb" && !trafficState.hasLoadedJson && Date.now() >= trafficState.cooldownUntilMs) {
+        pollTraffic();
+      }
     });
   });
 
@@ -412,7 +527,9 @@ function bindTrafficControlsOnce() {
     btn.addEventListener("click", () => {
       trafficState.radiusNm = Number(btn.getAttribute("data-traffic-radius") || 15);
       syncTrafficControls();
-      pollTraffic();
+      if (!isPwa || trafficState.hasLoadedJson) {
+        pollTraffic();
+      }
     });
   });
 
@@ -420,28 +537,32 @@ function bindTrafficControlsOnce() {
     pollTraffic();
   });
 
-  const autoChk = document.getElementById("chk-traffic-autopoll");
-  if (autoChk) {
-    autoChk.checked = trafficState.autoPoll;
-    autoChk.addEventListener("change", () => {
-      trafficState.autoPoll = autoChk.checked;
-      configurePollTimer();
-    });
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && trafficState.autoPoll && trafficState.lat != null && trafficState.lon != null) {
-      pollTraffic();
+  if (!isPwa) {
+    const autoChk = document.getElementById("chk-traffic-autopoll");
+    if (autoChk) {
+      autoChk.checked = trafficState.autoPoll;
+      autoChk.addEventListener("change", () => {
+        trafficState.autoPoll = autoChk.checked;
+        configurePollTimer();
+      });
     }
-  });
 
-  configurePollTimer();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && trafficState.autoPoll && trafficState.lat != null && trafficState.lon != null) {
+        pollTraffic();
+      }
+    });
+
+    configurePollTimer();
+  }
 }
 
 export function updateTrafficLocation(lat, lon, label) {
   trafficState.lat = Number(lat);
   trafficState.lon = Number(lon);
   trafficState.label = label || `${trafficState.lat.toFixed(4)}, ${trafficState.lon.toFixed(4)}`;
+  trafficState.lastPayload = null;
+  trafficState.hasLoadedJson = false;
   bindTrafficControlsOnce();
   syncTrafficControls();
   renderMap();

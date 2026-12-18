@@ -8,7 +8,7 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/css/styles.css?v=87">
+  <link rel="stylesheet" href="/css/styles.css?v=88">
 </head>
 <body>
   <div class="page-wrap" style="max-width:860px; margin:24px auto; padding:0 16px 40px;">
@@ -56,15 +56,15 @@
       <p>
         When you run a preflight brief, your browser requests live environmental and airspace data directly from CORS-enabled
         providers (NOAA/NWS <code>api.weather.gov</code>, Open-Meteo <code>api.open-meteo.com</code>, and FAA ArcGIS
-        FeatureServer <code>services6.arcgis.com</code>), loads live manned aircraft radar directly from your browser
-        via the embedded <strong>Airplanes.live</strong> viewer (<code>globe.airplanes.live</code>) with zero
-        <code>/api/proxy</code> ADS-B calls, and retrieves feeds that block direct browser CORS through L.O.C.O.'s
-        stateless Cloudflare Workers / Pages relay at <code>/api/proxy</code>:
+        FeatureServer <code>services6.arcgis.com</code>), loads continuous live manned aircraft radar directly from your browser
+        via the embedded <strong>Airplanes.live</strong> viewer (<code>globe.airplanes.live</code>), and retrieves feeds that
+        block direct browser CORS through L.O.C.O.'s stateless Cloudflare Workers / Pages relay at <code>/api/proxy</code>:
       </p>
       <ul>
         <li>Aviation Weather Center (<code>aviationweather.gov</code>) — METAR, TAF, Station Info</li>
         <li>Federal Aviation Administration (<code>tfr.faa.gov</code>) — TFR WFS Polygons &amp; NOTAM Export List</li>
         <li>OpenStreetMap Nominatim (<code>nominatim.openstreetmap.org</code>) — US City / ZIP / Address Search</li>
+        <li>ADS-B Community Feed (<code>api.adsb.lol</code>) — On-demand Nearby Manned Traffic table (authenticated server-side via <code>ADSB_LOL_API_KEY</code> secret when configured, 30s cache, zero background polling)</li>
       </ul>
       <p>
         The <code>/api/proxy</code> Cloudflare edge handler enforces strict origin allowlisting (<code>https://runloco.org</code>)

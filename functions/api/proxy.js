@@ -5,6 +5,23 @@
 
 const UA = "LOCO-UAS-PWA/1.0 (https://runloco.org; shot@improbablefilm.com)";
 const CANONICAL_ORIGIN = "https://runloco.org";
+const ADSB_COOLDOWN_CACHE_URL = `${CANONICAL_ORIGIN}/__internal/adsb_lol_cooldown`;
+let adsbLolCooldownUntilMs = 0;
+
+function parseRetryAfterSec(headerVal) {
+  const raw = String(headerVal || "").trim();
+  if (!raw) return 120;
+  let sec = Number(raw);
+  if (!Number.isFinite(sec)) {
+    const dt = Date.parse(raw);
+    if (Number.isFinite(dt)) {
+      sec = (dt - Date.now()) / 1000;
+    } else {
+      return 120;
+    }
+  }
+  return Math.max(60, Math.min(3600, Math.ceil(sec)));
+}
 
 function getAllowedOrigin(request) {
   const origin = (request?.headers?.get("Origin") || "").trim();
@@ -110,9 +127,10 @@ function buildUpstreamRequest(url) {
     const latKey = lat.toFixed(2);
     const lonKey = lon.toFixed(2);
     return {
+      target: "adsb_lol",
       url: `https://api.adsb.lol/v2/lat/${latKey}/lon/${lonKey}/dist/${dist}`,
       cacheKey: `${CANONICAL_ORIGIN}/api/proxy?target=adsb_lol&lat=${latKey}&lon=${lonKey}&dist=${dist}`,
-      ttl: 25,
+      ttl: 30,
       accept: "application/json",
     };
   }
@@ -159,7 +177,7 @@ export async function onRequestOptions({ request } = {}) {
   return new Response(null, { status: 204, headers: buildCorsHeaders(originCheck.origin) });
 }
 
-export async function onRequestGet({ request }) {
+export async function onRequestGet({ request, env } = {}) {
   const originCheck = validateProxyOrigin(request);
   if (!originCheck.ok) {
     return originCheck.error;
@@ -172,6 +190,12 @@ export async function onRequestGet({ request }) {
     spec = buildUpstreamRequest(reqUrl);
   } catch (err) {
     return jsonError(400, err?.message || "Invalid proxy request", originCheck.origin);
+  }
+
+  const isAdsbLol = spec.target === "adsb_lol" || (reqUrl.searchParams.get("target") || "").trim() === "adsb_lol";
+  const adsbKey = isAdsbLol ? String(env?.ADSB_LOL_API_KEY || "").trim() : "";
+  if (isAdsbLol && !adsbKey) {
+    return jsonError(503, "ADS-B API key not configured", originCheck.origin);
   }
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
@@ -190,14 +214,87 @@ export async function onRequestGet({ request }) {
     }
   }
 
+  if (isAdsbLol) {
+    let cooldownUntil = adsbLolCooldownUntilMs;
+    if (cache) {
+      const cdHit = await cache.match(new Request(ADSB_COOLDOWN_CACHE_URL, { method: "GET" }));
+      if (cdHit) {
+        try {
+          const cdData = await cdHit.json();
+          if (Number.isFinite(Number(cdData?.until))) {
+            cooldownUntil = Math.max(cooldownUntil, Number(cdData.until));
+          }
+        } catch {
+          // Ignore malformed sentinel
+        }
+      }
+    }
+    const remainingMs = cooldownUntil - Date.now();
+    if (remainingMs > 0) {
+      const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
+      return new Response(
+        JSON.stringify({
+          error: "ADS-B feed cooling down to protect rate limit",
+          retry_after: remainingSec,
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": String(remainingSec),
+            ...corsHeaders,
+          },
+        }
+      );
+    }
+  }
+
   try {
+    const upstreamHeaders = {
+      "User-Agent": UA,
+      Accept: spec.accept,
+    };
+    if (isAdsbLol) {
+      upstreamHeaders["x-api-key"] = adsbKey;
+    }
+
     const upstreamResp = await fetch(spec.url, {
       method: "GET",
-      headers: {
-        "User-Agent": UA,
-        Accept: spec.accept,
-      },
+      headers: upstreamHeaders,
     });
+
+    if (isAdsbLol && upstreamResp.status === 429) {
+      const cooldownSec = parseRetryAfterSec(upstreamResp.headers.get("Retry-After"));
+      adsbLolCooldownUntilMs = Date.now() + cooldownSec * 1000;
+      if (cache) {
+        await cache.put(
+          new Request(ADSB_COOLDOWN_CACHE_URL, { method: "GET" }),
+          new Response(JSON.stringify({ until: adsbLolCooldownUntilMs }), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": `public, max-age=${cooldownSec}`,
+            },
+          })
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: "ADS-B rate limit reached; cooling down",
+          retry_after: cooldownSec,
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": String(cooldownSec),
+            ...corsHeaders,
+          },
+        }
+      );
+    }
 
     const body = await upstreamResp.arrayBuffer();
     const contentType = upstreamResp.headers.get("Content-Type") || "application/json; charset=utf-8";
