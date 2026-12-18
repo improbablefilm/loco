@@ -10,29 +10,29 @@ import {
   fetchSites,
   parseManualWeather,
   saveAircraft,
-} from "./api.js?v=89";
-import { getLaancSummary, renderAirspaceAndSolar } from "./airspace_view.js?v=89";
-import { renderChecklistPanel } from "./checklist_view.js?v=89";
-import { renderEnvelopePanel } from "./envelope_view.js?v=89";
-import { getInsuranceSummary, renderInsurancePanel } from "./insurance_view.js?v=89";
-import { initLaunchMap, setLaunchMapLoading, syncLaunchMapToBrief } from "./launch_map.js?v=89";
-import { renderTacticalMap } from "./map_view.js?v=89";
-import { getNightOpsSummary, renderNightOpsPanel, syncNightOpsFromOverride } from "./night_ops_view.js?v=89";
+} from "./api.js?v=90";
+import { getLaancSummary, renderAirspaceAndSolar } from "./airspace_view.js?v=90";
+import { renderChecklistPanel } from "./checklist_view.js?v=90";
+import { renderEnvelopePanel } from "./envelope_view.js?v=90";
+import { getInsuranceSummary, renderInsurancePanel } from "./insurance_view.js?v=90";
+import { initLaunchMap, setLaunchMapLoading, syncLaunchMapToBrief } from "./launch_map.js?v=90";
+import { renderTacticalMap } from "./map_view.js?v=90";
+import { getNightOpsSummary, renderNightOpsPanel, syncNightOpsFromOverride } from "./night_ops_view.js?v=90";
 import {
   getRecentMissionCount30d,
   refreshMissionList,
   renderMissionLogPanel,
   renderPrintableBrief,
   syncPendingMissions,
-} from "./mission_log.js?v=89";
-import { renderNwsPanel } from "./nws_view.js?v=89";
-import { renderRadarPanel } from "./radar_view.js?v=89";
-import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=89";
-import { renderTfrPanel } from "./tfr_view.js?v=89";
-import { updateTrafficLocation } from "./traffic_view.js?v=89";
-import { bindVoiceBriefButton } from "./voice_brief.js?v=89";
-import { escapeHtml, renderWeatherPanel, statusTagClass } from "./weather_view.js?v=89";
-import { renderWindyPanel } from "./windy_view.js?v=89";
+} from "./mission_log.js?v=90";
+import { renderNwsPanel } from "./nws_view.js?v=90";
+import { renderRadarPanel } from "./radar_view.js?v=90";
+import { getBrowserTimezone, getDefaultFallbackCoords, isNationwideScope } from "./scope.js?v=90";
+import { renderTfrPanel } from "./tfr_view.js?v=90";
+import { updateTrafficLocation } from "./traffic_view.js?v=90";
+import { bindVoiceBriefButton } from "./voice_brief.js?v=90";
+import { escapeHtml, renderWeatherPanel, statusTagClass } from "./weather_view.js?v=90";
+import { renderWindyPanel } from "./windy_view.js?v=90";
 
 const BRIEF_CACHE_KEY = "uas_brief_cache_v1";
 
@@ -329,8 +329,11 @@ function renderDecisionAndKpis(brief) {
   const tfrEl = document.getElementById("kpi-tfr");
   tfrEl.className = `callout ${kpiClass(tfrCheck.status)}`;
   tfrEl.querySelector(".callout-value").textContent = tfrCheck.value;
-  tfrEl.querySelector(".callout-detail").textContent =
-    tfr.nearest_tfr_nm != null ? `Nearest TFR: ${tfr.nearest_tfr_nm} NM` : "No TFR polygons nearby";
+  tfrEl.querySelector(".callout-detail").textContent = tfr.outside_faa_jurisdiction
+    ? "Outside US FAA TFR coverage — check local CAA NOTAMs"
+    : tfr.nearest_tfr_nm != null
+    ? `Nearest TFR: ${tfr.nearest_tfr_nm} NM`
+    : "No TFR polygons nearby";
 }
 
 function updateNetPill() {

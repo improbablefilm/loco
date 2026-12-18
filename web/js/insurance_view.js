@@ -6,8 +6,8 @@ import {
   formatCurrencyCompact,
   getCategoryLabel,
   getProviderById,
-} from "./insurance_providers.js?v=89";
-import { escapeHtml } from "./weather_view.js?v=89";
+} from "./insurance_providers.js?v=90";
+import { escapeHtml } from "./weather_view.js?v=90";
 
 const STORAGE_KEY = "uas_loco_insurance_v2";
 const LEGACY_STORAGE_KEY = "uas_ifp_insurance_v1";

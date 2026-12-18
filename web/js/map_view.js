@@ -1,7 +1,7 @@
 /** Dual-Mode Tactical Map: Local Leaflet Airspace & TFR Map (Default) + Official FAA "Visualize It" ArcGIS Experience */
 
-import { getDefaultFallbackCoords } from "./scope.js?v=89";
-import { escapeHtml } from "./weather_view.js?v=89";
+import { getDefaultFallbackCoords } from "./scope.js?v=90";
+import { escapeHtml } from "./weather_view.js?v=90";
 
 const NM_TO_METERS = 1852.0;
 const FAA_EXPERIENCE_BASE = "https://experience.arcgis.com/experience/e6e8b84c6f1144f69a30f9632ebe4352";
@@ -417,7 +417,10 @@ function renderLeafletMap(brief) {
   syncToggleGroups();
 
   if (statusEl) {
-    statusEl.textContent = `${airCount} airspace · ${uasfmCount} LAANC · ${tfrCount} TFR`;
+    const outsideFaa = Boolean(brief?.airspace?.outside_faa_jurisdiction || brief?.tfr?.outside_faa_jurisdiction);
+    statusEl.textContent = outsideFaa
+      ? "OUTSIDE FAA JURISDICTION · NO FOREIGN OVERLAYS"
+      : `${airCount} airspace · ${uasfmCount} LAANC · ${tfrCount} TFR`;
   }
 
   setTimeout(() => {

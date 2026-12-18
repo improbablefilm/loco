@@ -17,7 +17,7 @@ from typing import Any
 
 from core import db
 from core.collectors import run_all_collectors
-from core.coords import DEFAULT_LOCATION, format_coords, parse_location_input
+from core.coords import DEFAULT_LOCATION, format_coords, is_outside_faa_jurisdiction, parse_location_input
 from core.decision_engine import evaluate_part107
 from core.geocode import geocode_query
 from core.metar_parser import parse_raw_metar
@@ -71,8 +71,17 @@ def build_brief_response(
     taf_bundle = res.get("taf") or {}
     nws = res.get("nws")
     aloft = res.get("aloft")
-    tfr = res.get("tfr")
-    airspace = res.get("airspace")
+    tfr_raw = res.get("tfr")
+    airspace_raw = res.get("airspace")
+    outside_faa = is_outside_faa_jurisdiction(
+        lat, lon, nws=nws, airspace=airspace_raw, tfr_summary=tfr_raw
+    )
+    airspace = dict(airspace_raw) if isinstance(airspace_raw, dict) else {"status": "degraded"}
+    airspace["outside_faa_jurisdiction"] = outside_faa
+    if outside_faa:
+        airspace["surface_summary"] = "Outside US FAA Jurisdiction — Check Local CAA / NOTAMs"
+    tfr = dict(tfr_raw) if isinstance(tfr_raw, dict) else {"feed_status": "error"}
+    tfr["outside_faa_jurisdiction"] = outside_faa
     tz_name = nws.get("time_zone") if isinstance(nws, dict) else None
     solar = compute_solar_status(lat, lon, tz_name=tz_name)
 
@@ -98,6 +107,11 @@ def build_brief_response(
         "location": {
             **loc,
             "formatted": format_coords(lat, lon),
+        },
+        "jurisdiction": {
+            "faa_covered": not outside_faa,
+            "outside_faa": outside_faa,
+            "authority": "NON-US / LOCAL CAA" if outside_faa else "FAA (14 CFR PART 107)",
         },
         "aircraft": aircraft,
         "generated_at": collected["generated_at"],

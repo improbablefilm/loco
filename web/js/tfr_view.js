@@ -1,6 +1,6 @@
 /** Compact FAA TFR Tracker (<=25 NM Ops Area + Collapsible Regional/National Awareness) & 14 CFR 99.7 */
 
-import { escapeHtml, statusTagClass } from "./weather_view.js?v=89";
+import { escapeHtml, statusTagClass } from "./weather_view.js?v=90";
 
 let currentFilter = "ALL";
 let currentAwarenessTab = "REGIONAL"; // "REGIONAL" | "NATIONAL"
@@ -22,12 +22,15 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
     return;
   }
 
+  const outsideFaa = Boolean(tfr.outside_faa_jurisdiction);
   const regionalRadius = tfr.regional_radius_nm || 150;
   const regionalAll = tfr.regional_tfrs || [];
   const nationalAll = tfr.national_tfrs || [];
 
   if (countEl) {
-    countEl.textContent = `${tfr.total_national_tfrs} National · ${regionalAll.length} Nearby`;
+    countEl.textContent = outsideFaa
+      ? "OUTSIDE FAA · CHECK LOCAL NOTAMS"
+      : `${tfr.total_national_tfrs} National · ${regionalAll.length} Nearby`;
   }
 
   const nsufrHits = tfr.active_nsufr_hits || [];
@@ -54,7 +57,12 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
     : "";
 
   const ops = tfr.ops_area_tfrs || [];
-  const opsHtml = ops.length
+  const opsHtml = outsideFaa
+    ? `<div class="laanc-warning-box warn-caution" id="tfr-outside-faa-banner" style="margin:0 0 8px; border-left:4px solid var(--caution);">
+        <div style="font-weight:800; letter-spacing:0.04em; margin-bottom:4px;">OUTSIDE FAA JURISDICTION — CHECK LOCAL CAA / NOTAMS</div>
+        <div>FAA TFRs (tfr.faa.gov) and 14 CFR § 99.7 National Security UAS Flight Restrictions apply only to US airspace and US territories. Zero FAA polygons here does NOT mean foreign airspace is clear — verify official national NOTAMs, restricted/prohibited zones, and temporary security areas with the local CAA before flight.</div>
+      </div>`
+    : ops.length
     ? `
       <div class="table-scroll">
         <table>
@@ -147,17 +155,25 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
     ${nsufrBannerHtml}
     ${opsHtml}
 
-    <label class="toggle-row">
+    ${
+      !outsideFaa
+        ? `<label class="toggle-row">
       <input type="checkbox" id="chk-stadium-99-7" ${stadiumChecked ? "checked" : ""}>
       <span>14 CFR 99.7 Stadium Event Verified Clear (no MLB/NFL/NCAA/NASCAR within 3 NM / ±1 hr)</span>
-    </label>
+    </label>`
+        : ""
+    }
 
     <div class="tfr-embedded-footer">
       <div class="muted" style="font-size:11.5px;">
         Source: <a href="https://tfr.faa.gov" target="_blank" rel="noopener">tfr.faa.gov</a> · FAA NSUFR (14 CFR 99.7) ·
-        <span class="tag ${statusTagClass(tfr.inside_active_tfr ? "NO-GO" : tfr.within_5nm_buffer ? "CAUTION" : "GO")}">${
-          tfr.inside_nsufr ? "99.7 NO-GO" : tfr.inside_active_tfr ? "INSIDE TFR" : tfr.within_5nm_buffer ? "BUFFER ≤ 5 NM" : "CLEAR"
-        }</span>
+        ${
+          outsideFaa
+            ? `<span class="tag tag-caution">OUTSIDE FAA</span>`
+            : `<span class="tag ${statusTagClass(tfr.inside_active_tfr ? "NO-GO" : tfr.within_5nm_buffer ? "CAUTION" : "GO")}">${
+                tfr.inside_nsufr ? "99.7 NO-GO" : tfr.inside_active_tfr ? "INSIDE TFR" : tfr.within_5nm_buffer ? "BUFFER ≤ 5 NM" : "CLEAR"
+              }</span>`
+        }
       </div>
       <button type="button" id="btn-toggle-tfr-list" class="btn btn-secondary btn-sm">${escapeHtml(toggleBtnText)}</button>
     </div>

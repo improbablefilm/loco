@@ -8,8 +8,8 @@ import {
   detectClientPlatform,
   getCompatibleFcProviders,
   getLaancProviderById,
-} from "./laanc_providers.js?v=89";
-import { escapeHtml } from "./weather_view.js?v=89";
+} from "./laanc_providers.js?v=90";
+import { escapeHtml } from "./weather_view.js?v=90";
 
 const LAANC_PREF_KEY = "uas_loco_laanc_v2";
 
@@ -175,6 +175,7 @@ export function renderAirspaceAndSolar(airspace, _solar, overrides, onOverrideCh
   const prov = getLaancProviderById(providerId);
 
   const air = airspace || {};
+  const outsideFaa = Boolean(air.outside_faa_jurisdiction);
   const aloftMeta = air.aloft || {};
   const laancReq = Boolean(air.laanc_likely_required);
   const currentStatus = (ov.aloft_laanc_status || "unverified").toLowerCase();
@@ -192,7 +193,10 @@ export function renderAirspaceAndSolar(airspace, _solar, overrides, onOverrideCh
   const filedBy = ov.laanc_filed_by != null ? ov.laanc_filed_by : prefs.filed_by || "";
 
   if (tagEl) {
-    if (prov.status === "discontinued") {
+    if (outsideFaa) {
+      tagEl.className = "tag tag-caution";
+      tagEl.textContent = "OUTSIDE FAA";
+    } else if (prov.status === "discontinued") {
       tagEl.className = "tag tag-danger";
       tagEl.textContent = "LEGACY / BLOCKED";
     } else if (air.status === "degraded") {
@@ -210,8 +214,16 @@ export function renderAirspaceAndSolar(airspace, _solar, overrides, onOverrideCh
     }
   }
 
-  const uasfmHtml =
-    air.uasfm_grids && air.uasfm_grids.length
+  const outsideFaaBannerHtml = outsideFaa
+    ? `<div class="laanc-warning-box warn-caution" id="airspace-outside-faa-banner" style="margin-bottom:10px; border-left:4px solid var(--caution);">
+        <div style="font-weight:800; letter-spacing:0.04em; margin-bottom:4px;">OUTSIDE FAA JURISDICTION — CHECK LOCAL CAA / NOTAMS</div>
+        <div>Coordinates are outside the United States and US territories. FAA Class Airspace, UASFM grids, and LAANC authorizations do not cover foreign airspace. Do not treat this location as uncontrolled Class G — verify airspace class, altitude limits, and flight permissions with the local national aviation authority (e.g., EASA, UK CAA, Transport Canada, AFAC, CASA).</div>
+      </div>`
+    : "";
+
+  const uasfmHtml = outsideFaa
+    ? `<div class="muted"><strong>UASFM Grid:</strong> Not applicable outside US FAA jurisdiction. Check your national aviation authority map.</div>`
+    : air.uasfm_grids && air.uasfm_grids.length
       ? air.uasfm_grids
           .map((g) => {
             const apts = (g.airports || []).map((a) => `${a.id} Class ${a.class}`).join(", ");
@@ -328,12 +340,17 @@ export function renderAirspaceAndSolar(airspace, _solar, overrides, onOverrideCh
   const isDefault = prefs.default_provider_id === prov.id;
 
   container.innerHTML = `
+    ${outsideFaaBannerHtml}
     <div class="laanc-airspace-summary">
       <div class="laanc-req-row">
         <div><strong>Surface Airspace:</strong> ${escapeHtml(air.surface_summary || "Unknown")}</div>
-        <span class="tag ${laancReq ? "tag-caution" : "tag-success"}">LAANC REQUIRED: ${
-    laancReq ? "YES" : "NO (CLASS G)"
-  }</span>
+        ${
+          outsideFaa
+            ? `<span class="tag tag-caution">FAA LAANC: N/A (NON-US)</span>`
+            : `<span class="tag ${laancReq ? "tag-caution" : "tag-success"}">LAANC REQUIRED: ${
+                laancReq ? "YES" : "NO (CLASS G)"
+              }</span>`
+        }
       </div>
       ${uasfmHtml}
       ${shelvesHtml}

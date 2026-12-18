@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shutil
 
-CACHE_VERSION = "89"
+CACHE_VERSION = "90"
 CACHE_NAME = f"uas-part107-v{CACHE_VERSION}"
 
 ROOT = Path(__file__).resolve().parent.parent

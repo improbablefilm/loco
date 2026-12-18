@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -293,11 +294,26 @@ def _parse_nws_wind_kt(wind_str: str | None) -> tuple[int | None, int | None]:
 
 def collect_nws_point(lat: float, lon: float, force_refresh: bool = False) -> dict[str, Any]:
     """Collector 3: NWS hyper-local point forecast & active alerts for exact coordinates."""
-    cache_key = f"nws:{round(lat, 3)}:{round(lon, 3)}"
+    cache_key = f"nws_v2:{round(lat, 3)}:{round(lon, 3)}"
 
     def _fetch():
         headers = {"Accept": "application/geo+json"}
-        pt = http_get_json(f"https://api.weather.gov/points/{lat:.4f},{lon:.4f}", timeout=10, extra_headers=headers)
+        try:
+            pt = http_get_json(f"https://api.weather.gov/points/{lat:.4f},{lon:.4f}", timeout=10, extra_headers=headers)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {
+                    "status": "outside_us",
+                    "outside_us_coverage": True,
+                    "http_status": 404,
+                    "location_name": f"{lat:.4f}, {lon:.4f}",
+                    "grid_office": None,
+                    "time_zone": None,
+                    "hourly": [],
+                    "alerts": [],
+                    "error": "Outside US NWS coverage area (HTTP 404)",
+                }
+            raise
         props = pt.get("properties") or {}
         hourly_url = props.get("forecastHourly")
         rel = (props.get("relativeLocation") or {}).get("properties") or {}
@@ -616,7 +632,10 @@ def run_all_collectors(
             st = "ok"
             err = None
             if isinstance(payload, dict):
-                if payload.get("status") == "degraded" or payload.get("feed_status") == "degraded":
+                if payload.get("status") == "outside_us":
+                    st = "degraded"
+                    err = "Outside US NWS coverage"
+                elif payload.get("status") == "degraded" or payload.get("feed_status") == "degraded":
                     st = "degraded"
                     err = payload.get("degraded_reason") or payload.get("error")
                 elif payload.get("feed_status") == "error":

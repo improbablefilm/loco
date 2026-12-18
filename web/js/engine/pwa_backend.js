@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=89";
-import { getLocoScope } from "../scope.js?v=89";
+import * as db from "../db.js?v=90";
+import { getLocoScope } from "../scope.js?v=90";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -14,12 +14,13 @@ import {
   computeSolarStatus,
   formatCoords,
   haversineNm,
+  isOutsideFaaJurisdiction,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=89";
-import { evaluatePart107 } from "./decision_engine.js?v=89";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace, queryFaaSecurityRestrictions } from "./geo_airspace.js?v=89";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=89";
+} from "./coords.js?v=90";
+import { evaluatePart107 } from "./decision_engine.js?v=90";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace, queryFaaSecurityRestrictions } from "./geo_airspace.js?v=90";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=90";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;
@@ -58,7 +59,11 @@ async function fetchJsonTimed(url, { timeoutMs = 14000, headers = {} } = {}) {
       headers: { Accept: "application/json,text/plain,*/*", ...headers },
       signal: ctrl.signal,
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) {
+      const err = new Error(`HTTP ${resp.status}`);
+      err.status = resp.status;
+      throw err;
+    }
     const data = await resp.json();
     return { data, ms: Math.round(performance.now() - t0) };
   } finally {
@@ -302,10 +307,13 @@ function parseNwsWindKt(windStr) {
 
 async function collectNwsPoint(lat, lon, { refresh = false } = {}) {
   const t0 = performance.now();
-  const ckey = `nws_v2:${lat.toFixed(2)}:${lon.toFixed(2)}`;
+  const ckey = `nws_v3:${lat.toFixed(2)}:${lon.toFixed(2)}`;
   if (!refresh) {
     const cached = db.getCache(ckey);
     if (cached) {
+      if (cached.outside_us_coverage) {
+        return [cached, { status: "degraded", cached: true, latency_ms: Math.round(performance.now() - t0), fetched_at: utcNowIso(), error: "Outside US NWS coverage" }];
+      }
       return [cached, { status: "ok", cached: true, latency_ms: Math.round(performance.now() - t0), fetched_at: utcNowIso(), error: null }];
     }
   }
@@ -365,6 +373,25 @@ async function collectNwsPoint(lat, lon, { refresh = false } = {}) {
     db.setCache(ckey, out, NWS_TTL_S);
     return [out, { status: "ok", cached: false, latency_ms: Math.round(performance.now() - t0), fetched_at: utcNowIso(), error: null }];
   } catch (err) {
+    if (err?.status === 404) {
+      const outsideOut = {
+        status: "outside_us",
+        outside_us_coverage: true,
+        http_status: 404,
+        location_name: `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+        grid_office: null,
+        time_zone: null,
+        radar_station: null,
+        hourly: [],
+        alerts: [],
+        error: "Outside US NWS coverage area (HTTP 404)",
+      };
+      db.setCache(ckey, outsideOut, NWS_TTL_S);
+      return [
+        outsideOut,
+        { status: "degraded", cached: false, latency_ms: Math.round(performance.now() - t0), fetched_at: utcNowIso(), error: "Outside US NWS coverage" },
+      ];
+    }
     const errMsg = err?.message || String(err);
     return [
       { status: "degraded", location_name: `${lat.toFixed(4)}, ${lon.toFixed(4)}`, grid_office: null, time_zone: null, hourly: [], alerts: [], error: errMsg },
@@ -630,14 +657,21 @@ export async function fetchBrief({ query, aircraftId, refresh = false, overrides
   const [airData, airStatus] = airRes;
   const [aloftData, aloftStatus] = aloftRes;
 
+  const outsideFaa = isOutsideFaaJurisdiction({ lat, lon, nws: nwsData, airspace: airData, tfrSummary: tfrData });
+  const airPayload = airData && typeof airData === "object" ? { ...airData, outside_faa_jurisdiction: outsideFaa } : { status: "degraded", outside_faa_jurisdiction: outsideFaa };
+  if (outsideFaa) {
+    airPayload.surface_summary = "Outside US FAA Jurisdiction — Check Local CAA / NOTAMs";
+  }
+  const tfrPayload = tfrData && typeof tfrData === "object" ? { ...tfrData, outside_faa_jurisdiction: outsideFaa } : { feed_status: "error", outside_faa_jurisdiction: outsideFaa };
+
   const tzName = nwsData?.time_zone || resolveTimezone(lat, lon);
   const solarData = computeSolarStatus(lat, lon, new Date(), tzName);
   const decision = evaluatePart107({
     metar: metarData.primary,
     taf: tafData.taf,
     nws: nwsData,
-    tfrSummary: tfrData,
-    airspace: airData,
+    tfrSummary: tfrPayload,
+    airspace: airPayload,
     solar: solarData,
     aircraft,
     overrides,
@@ -655,6 +689,11 @@ export async function fetchBrief({ query, aircraftId, refresh = false, overrides
       lon,
       formatted: formatCoords(lat, lon),
     },
+    jurisdiction: {
+      faa_covered: !outsideFaa,
+      outside_faa: outsideFaa,
+      authority: outsideFaa ? "NON-US / LOCAL CAA" : "FAA (14 CFR PART 107)",
+    },
     aircraft,
     aircraft_catalog: allAircraft,
     agent_status: {
@@ -669,8 +708,8 @@ export async function fetchBrief({ query, aircraftId, refresh = false, overrides
     taf: tafData,
     nws: nwsData,
     winds_aloft: aloftData,
-    tfr: tfrData,
-    airspace: airData,
+    tfr: tfrPayload,
+    airspace: airPayload,
     solar: solarData,
     decision,
   };
@@ -694,14 +733,20 @@ export async function parseManualWeather({ rawMetar = "", rawTaf = "", aircraftI
 
   const fLat = Number(lat) || 39.8283;
   const fLon = Number(lon) || -98.5795;
+  const outsideFaa = isOutsideFaaJurisdiction({ lat: fLat, lon: fLon, nws, airspace, tfrSummary: tfr });
+  const airPayload = airspace && typeof airspace === "object" ? { ...airspace, outside_faa_jurisdiction: outsideFaa } : airspace;
+  if (outsideFaa && airPayload) {
+    airPayload.surface_summary = "Outside US FAA Jurisdiction — Check Local CAA / NOTAMs";
+  }
+  const tfrPayload = tfr && typeof tfr === "object" ? { ...tfr, outside_faa_jurisdiction: outsideFaa } : tfr;
   const solar = computeSolarStatus(fLat, fLon, new Date(), nws?.time_zone || resolveTimezone(fLat, fLon));
 
   const decision = evaluatePart107({
     metar: parsedMetar,
     taf: parsedTaf,
     nws,
-    tfrSummary: tfr,
-    airspace,
+    tfrSummary: tfrPayload,
+    airspace: airPayload,
     solar,
     aircraft,
     overrides,

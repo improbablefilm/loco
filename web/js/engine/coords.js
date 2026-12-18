@@ -439,3 +439,48 @@ export function computeSolarStatus(lat, lon, nowUtcOrOpts = new Date(), tzNameAr
     civil_twilight_end: fmtSolarTimes(civilEnd, tzLabel),
   };
 }
+
+export function isOutsideUsBounds(lat, lon) {
+  const latF = Number(lat);
+  const lonF = Number(lon);
+  if (!Number.isFinite(latF) || !Number.isFinite(lonF)) return false;
+  // CONUS + coastal waters
+  if (latF >= 24.0 && latF <= 49.6 && lonF >= -125.5 && lonF <= -66.5) return false;
+  // Alaska (including Aleutian Islands crossing the 180° meridian)
+  if (latF >= 51.0 && latF <= 71.8 && ((lonF >= -180.0 && lonF <= -129.5) || (lonF >= 172.0 && lonF <= 180.0))) return false;
+  // Hawaii + Midway
+  if (latF >= 18.5 && latF <= 28.6 && lonF >= -178.6 && lonF <= -154.5) return false;
+  // Puerto Rico & USVI
+  if (latF >= 17.5 && latF <= 18.8 && lonF >= -68.1 && lonF <= -64.4) return false;
+  // Guam & CNMI
+  if (latF >= 13.0 && latF <= 21.0 && lonF >= 144.4 && lonF <= 146.5) return false;
+  // American Samoa
+  if (latF >= -14.8 && latF <= -11.0 && lonF >= -171.3 && lonF <= -168.0) return false;
+  return true;
+}
+
+export function isOutsideFaaJurisdiction({ lat, lon, nws = null, airspace = null, tfrSummary = null } = {}) {
+  let hasFaaHit = false;
+  if (airspace && typeof airspace === "object") {
+    if (Array.isArray(airspace.uasfm_grids) && airspace.uasfm_grids.length > 0) {
+      hasFaaHit = true;
+    }
+  }
+  if (tfrSummary && typeof tfrSummary === "object") {
+    if (tfrSummary.inside_active_tfr || tfrSummary.inside_nsufr) {
+      hasFaaHit = true;
+    }
+  }
+  if (hasFaaHit) return false;
+
+  if (nws && typeof nws === "object") {
+    if (nws.status === "ok") return false;
+    if (nws.outside_us_coverage || nws.status === "outside_us") return true;
+  }
+
+  if (lat !== null && lat !== undefined && lon !== null && lon !== undefined && isOutsideUsBounds(lat, lon)) {
+    return true;
+  }
+  return false;
+}
+

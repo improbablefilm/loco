@@ -321,3 +321,57 @@ def parse_location_input(raw: str | None) -> dict[str, Any]:
         "Could not parse location. Paste decimal coords (39.8561, -104.6737), "
         "DMS (39°51'22\"N 104°40'25\"W), a Google Maps URL, or a US ICAO code (KDEN, KLAX, KJFK)."
     )
+
+
+def is_outside_us_bounds(lat: float, lon: float) -> bool:
+    """Return True if coordinates fall outside all 50 US states, DC, and US territories."""
+    lat_f = float(lat)
+    lon_f = float(lon)
+    # CONUS + coastal waters
+    if 24.0 <= lat_f <= 49.6 and -125.5 <= lon_f <= -66.5:
+        return False
+    # Alaska (including Aleutian Islands crossing the 180° meridian)
+    if 51.0 <= lat_f <= 71.8 and (-180.0 <= lon_f <= -129.5 or 172.0 <= lon_f <= 180.0):
+        return False
+    # Hawaii + Midway
+    if 18.5 <= lat_f <= 28.6 and -178.6 <= lon_f <= -154.5:
+        return False
+    # Puerto Rico & USVI
+    if 17.5 <= lat_f <= 18.8 and -68.1 <= lon_f <= -64.4:
+        return False
+    # Guam & CNMI
+    if 13.0 <= lat_f <= 21.0 and 144.4 <= lon_f <= 146.5:
+        return False
+    # American Samoa
+    if -14.8 <= lat_f <= -11.0 and -171.3 <= lon_f <= -168.0:
+        return False
+    return True
+
+
+def is_outside_faa_jurisdiction(
+    lat: float | None,
+    lon: float | None,
+    nws: dict[str, Any] | None = None,
+    airspace: dict[str, Any] | None = None,
+    tfr_summary: dict[str, Any] | None = None,
+) -> bool:
+    """Dual-signal check: return True when coordinates are outside US FAA jurisdiction."""
+    has_faa_hit = False
+    if isinstance(airspace, dict) and airspace.get("uasfm_grids"):
+        has_faa_hit = True
+    if isinstance(tfr_summary, dict):
+        if tfr_summary.get("inside_active_tfr") or tfr_summary.get("inside_nsufr"):
+            has_faa_hit = True
+    if has_faa_hit:
+        return False
+
+    if isinstance(nws, dict):
+        if nws.get("status") == "ok":
+            return False
+        if nws.get("outside_us_coverage") or nws.get("status") == "outside_us":
+            return True
+
+    if lat is not None and lon is not None and is_outside_us_bounds(lat, lon):
+        return True
+    return False
+

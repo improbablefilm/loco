@@ -178,7 +178,12 @@ def _build_situation_explainer(
         wind_txt += f" and 400 ft aloft at {aloft_120_kt:g} kt" + (" with low-level shear" if aloft_shear else "")
     wind_txt += f" against the {ac_name} {max_w:g}/{max_g:g} kt limit"
 
-    if not tfr_summary or tfr_summary.get("feed_status") == "error":
+    outside_faa_tfr = bool(tfr_summary and tfr_summary.get("outside_faa_jurisdiction"))
+    outside_faa_air = bool(airspace and airspace.get("outside_faa_jurisdiction"))
+
+    if outside_faa_tfr and not (tfr_summary and (tfr_summary.get("inside_nsufr") or tfr_summary.get("inside_active_tfr"))):
+        tfr_txt = "coordinates are outside US FAA jurisdiction (FAA TFRs do not cover foreign airspace — verify local CAA NOTAMs)"
+    elif not tfr_summary or tfr_summary.get("feed_status") == "error":
         tfr_txt = "TFR feed requires manual verification"
     elif tfr_summary.get("inside_nsufr"):
         tfr_txt = "coordinates lie INSIDE a 14 CFR 99.7 National Security UAS Flight Restriction (National Defense Airspace — all UAS operations prohibited without prior agency coordination)"
@@ -190,7 +195,9 @@ def _build_situation_explainer(
     else:
         tfr_txt = "TFRs are clear within 25 NM"
 
-    if aloft_status == "denied":
+    if outside_faa_air:
+        air_txt = "and FAA airspace/LAANC data does not apply (check local CAA rules)"
+    elif aloft_status == "denied":
         air_txt = f"with {laanc_provider_name} LAANC marked DENIED"
     elif aloft_status == "sgi":
         cap = aloft_ceiling_ft if aloft_ceiling_ft is not None else 400
@@ -509,16 +516,13 @@ def evaluate_part107(
     risk_points["metar_wx"] = wx_pts
 
     # 5. TFR Check
+    outside_faa_tfr = bool(tfr_summary and tfr_summary.get("outside_faa_jurisdiction"))
+    outside_faa_air = bool(airspace and airspace.get("outside_faa_jurisdiction"))
     tfr_status = "GO"
     tfr_val = "CLEAR"
     tfr_detail = "No active TFRs intersecting or within 5 NM buffer of ops coordinates."
     tfr_pts = 0
-    if not tfr_summary or tfr_summary.get("feed_status") == "error":
-        tfr_status = "CAUTION"
-        tfr_val = "VERIFY"
-        tfr_detail = "FAA TFR feed unavailable — verify directly on tfr.faa.gov and Aloft before flight."
-        tfr_pts = 18
-    elif tfr_summary.get("inside_nsufr"):
+    if tfr_summary and tfr_summary.get("inside_nsufr"):
         hits = tfr_summary.get("active_nsufr_hits") or []
         hit = hits[0] if hits else {}
         is_prohibited = hit.get("category") == "PROHIBITED"
@@ -537,11 +541,24 @@ def evaluate_part107(
             "Statutory enforcement notice: 49 U.S.C. § 40103(b)(3); 10 U.S.C. § 130i / 6 U.S.C. § 124n."
         )
         tfr_pts = 100
-    elif tfr_summary.get("inside_active_tfr"):
+    elif tfr_summary and tfr_summary.get("inside_active_tfr"):
         tfr_status = "NO-GO"
         tfr_val = "ACTIVE"
         tfr_detail = "Coordinates lie INSIDE an active FAA TFR polygon."
         tfr_pts = 60
+    elif outside_faa_tfr:
+        tfr_status = "CAUTION"
+        tfr_val = "NON-US / CAA"
+        tfr_detail = (
+            "Outside US FAA jurisdiction — FAA TFRs & 14 CFR § 99.7 restrictions do not cover foreign airspace. "
+            "Verify local CAA NOTAMs and prohibited zones before flight."
+        )
+        tfr_pts = 15
+    elif not tfr_summary or tfr_summary.get("feed_status") == "error":
+        tfr_status = "CAUTION"
+        tfr_val = "VERIFY"
+        tfr_detail = "FAA TFR feed unavailable — verify directly on tfr.faa.gov and Aloft before flight."
+        tfr_pts = 18
     elif tfr_summary.get("within_5nm_buffer"):
         tfr_status = "CAUTION"
         nearest = tfr_summary.get("nearest_tfr_nm")
@@ -606,7 +623,12 @@ def evaluate_part107(
     nws_val = "NOMINAL"
     nws_detail = "No active NWS warnings or high convective risk at coordinates."
     nws_pts = 0
-    if not nws or nws.get("status") == "error":
+    if nws and (nws.get("outside_us_coverage") or nws.get("status") == "outside_us"):
+        nws_status = "GO"
+        nws_val = "NON-US"
+        nws_detail = "Outside US NWS coverage — using global METAR, TAF, and Open-Meteo Winds Aloft."
+        nws_pts = 0
+    elif not nws or nws.get("status") == "error":
         nws_status = "CAUTION"
         nws_val = "UNAVAIL"
         nws_detail = "NWS point forecast unavailable — verify local storm/lightning risk."
@@ -669,7 +691,15 @@ def evaluate_part107(
     air_detail = "Uncontrolled surface airspace (≤ 400 ft AGL)."
     air_pts = 0
 
-    if prov and prov.get("status") == "discontinued":
+    if outside_faa_air:
+        air_status = "CAUTION"
+        air_val = "NON-US / CAA"
+        air_detail = (
+            "Outside US FAA jurisdiction — FAA Class Airspace & LAANC do not apply. "
+            "Verify airspace class, altitude caps, and permissions with the local national aviation authority (CAA)."
+        )
+        air_pts = 15
+    elif prov and prov.get("status") == "discontinued":
         air_status = "NO-GO"
         air_val = "DISCONTINUED"
         air_detail = (

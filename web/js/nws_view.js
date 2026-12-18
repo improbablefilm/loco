@@ -1,7 +1,7 @@
 /** NWS exact-coordinate hourly point forecast and alerts renderer */
 
-import { getBrowserTimezone, isNationwideScope } from "./scope.js?v=89";
-import { escapeHtml } from "./weather_view.js?v=89";
+import { getBrowserTimezone, isNationwideScope } from "./scope.js?v=90";
+import { escapeHtml } from "./weather_view.js?v=90";
 
 function fmtHour(isoStr, tzName) {
   if (!isoStr) return "--";
@@ -22,6 +22,12 @@ function fmtHour(isoStr, tzName) {
 export function renderNwsPanel(nws, _windsAloft, tzName) {
   const officeTag = document.getElementById("nws-office-tag");
   const container = document.getElementById("nws-container");
+
+  if (nws && (nws.outside_us_coverage || nws.status === "outside_us")) {
+    officeTag.textContent = "OUTSIDE US NWS";
+    container.innerHTML = `<div class="comparison-note" style="border-left-color: var(--caution);"><strong>Outside US NWS Coverage:</strong> Coordinates are outside the 50 US states and US territories. Global METAR, TAF, Windy.com, and Open-Meteo Winds Aloft remain active.</div>`;
+    return;
+  }
 
   if (!nws || nws.status === "error") {
     officeTag.textContent = "UNAVAILABLE";

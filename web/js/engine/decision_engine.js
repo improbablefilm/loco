@@ -147,15 +147,21 @@ function buildSituationExplainer({
   }
   windTxt += ` against the ${acName} ${maxW}/${maxG} kt limit`;
 
+  const outsideFaaTfr = Boolean(tfrSummary && tfrSummary.outside_faa_jurisdiction);
+  const outsideFaaAir = Boolean(airspace && airspace.outside_faa_jurisdiction);
+
   let tfrTxt;
-  if (!tfrSummary || tfrSummary.feed_status === "error") tfrTxt = "TFR feed requires manual verification";
+  if (outsideFaaTfr && !(tfrSummary && (tfrSummary.inside_nsufr || tfrSummary.inside_active_tfr))) {
+    tfrTxt = "coordinates are outside US FAA jurisdiction (FAA TFRs do not cover foreign airspace — verify local CAA NOTAMs)";
+  } else if (!tfrSummary || tfrSummary.feed_status === "error") tfrTxt = "TFR feed requires manual verification";
   else if (tfrSummary.inside_nsufr) tfrTxt = "coordinates lie INSIDE a 14 CFR 99.7 National Security UAS Flight Restriction (National Defense Airspace — all UAS operations prohibited without prior agency coordination)";
   else if (tfrSummary.inside_active_tfr) tfrTxt = "coordinates lie inside an active TFR";
   else if (tfrSummary.within_5nm_buffer) tfrTxt = `an active TFR sits ${tfrSummary.nearest_tfr_nm} NM away (within 5 NM buffer)`;
   else tfrTxt = "TFRs are clear within 25 NM";
 
   let airTxt;
-  if (aloftStatus === "denied") airTxt = `with ${laancProviderName} LAANC marked DENIED`;
+  if (outsideFaaAir) airTxt = "and FAA airspace/LAANC data does not apply (check local CAA rules)";
+  else if (aloftStatus === "denied") airTxt = `with ${laancProviderName} LAANC marked DENIED`;
   else if (aloftStatus === "sgi") airTxt = `with ${laancProviderName} SGI authorization active to ${aloftCeilingFt ?? 400} ft AGL`;
   else if (aloftStatus === "approved") airTxt = `with ${laancProviderName} LAANC (${laancAuthType}) approved to ${aloftCeilingFt ?? (uasfmCeil ?? 400)} ft AGL`;
   else if (aloftStatus === "pending") airTxt = `with ${laancProviderName} LAANC (${laancAuthType}) pending approval`;
@@ -381,16 +387,13 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
   riskPoints.wx = wxPts;
 
   // 5. TFR & 14 CFR 99.7
+  const outsideFaaTfr = Boolean(tfrSummary && tfrSummary.outside_faa_jurisdiction);
+  const outsideFaaAir = Boolean(airspace && airspace.outside_faa_jurisdiction);
   let tfrStatus = "GO";
   let tfrValue = "CLEAR";
   let tfrDetail = "No active TFRs intersecting or within 5 NM buffer of ops coordinates.";
   let tfrPts = 0;
-  if (!tfrSummary || tfrSummary.feed_status === "error") {
-    tfrStatus = "CAUTION";
-    tfrValue = "UNVERIFIED";
-    tfrDetail = "Live FAA TFR feed unavailable — verify manually on tfr.faa.gov.";
-    tfrPts = 15;
-  } else if (tfrSummary.inside_nsufr) {
+  if (tfrSummary && tfrSummary.inside_nsufr) {
     const hit = (tfrSummary.active_nsufr_hits || [])[0] || {};
     const isProhibited = hit.category === "PROHIBITED";
     tfrStatus = "NO-GO";
@@ -408,11 +411,23 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
       `Prior coordination required — POC: ${pocTxt}. ` +
       "Statutory enforcement notice: 49 U.S.C. § 40103(b)(3); 10 U.S.C. § 130i / 6 U.S.C. § 124n.";
     tfrPts = 100;
-  } else if (tfrSummary.inside_active_tfr) {
+  } else if (tfrSummary && tfrSummary.inside_active_tfr) {
     tfrStatus = "NO-GO";
     tfrValue = "INSIDE TFR";
     tfrDetail = "Coordinates fall INSIDE an active FAA TFR polygon.";
     tfrPts = 60;
+  } else if (outsideFaaTfr) {
+    tfrStatus = "CAUTION";
+    tfrValue = "NON-US / CAA";
+    tfrDetail =
+      "Outside US FAA jurisdiction — FAA TFRs & 14 CFR § 99.7 restrictions do not cover foreign airspace. " +
+      "Verify local CAA NOTAMs and prohibited zones before flight.";
+    tfrPts = 15;
+  } else if (!tfrSummary || tfrSummary.feed_status === "error") {
+    tfrStatus = "CAUTION";
+    tfrValue = "UNVERIFIED";
+    tfrDetail = "Live FAA TFR feed unavailable — verify manually on tfr.faa.gov.";
+    tfrPts = 15;
   } else if (tfrSummary.within_5nm_buffer) {
     tfrStatus = "CAUTION";
     tfrValue = `${tfrSummary.nearest_tfr_nm} NM`;
@@ -467,10 +482,15 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
   // 7. NWS Point WX
   const pop = nwsCur.pop_pct ?? nwsCur.precip_prob_pct ?? null;
   let nwsStatus = "GO";
-  const nwsValue = pop !== null ? `${pop}% PoP` : "N/A";
+  let nwsValue = pop !== null ? `${pop}% PoP` : "N/A";
   let nwsDetail = nwsCur.short_forecast || "NWS point forecast unavailable.";
   let nwsPts = 0;
-  if (pop !== null && pop >= 40) {
+  if (nws && (nws.outside_us_coverage || nws.status === "outside_us")) {
+    nwsStatus = "GO";
+    nwsValue = "NON-US";
+    nwsDetail = "Outside US NWS coverage — using global METAR, TAF, and Open-Meteo Winds Aloft.";
+    nwsPts = 0;
+  } else if (pop !== null && pop >= 40) {
     nwsStatus = "CAUTION";
     nwsDetail = `Precip probability ${pop}%: ${nwsDetail}`;
     nwsPts = pop >= 70 ? 18 : 10;
@@ -491,7 +511,14 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
   let airDetail = "Uncontrolled surface airspace (≤ 400 ft AGL).";
   let airPts = 0;
 
-  if (prov && prov.status === "discontinued") {
+  if (outsideFaaAir) {
+    airStatus = "CAUTION";
+    airVal = "NON-US / CAA";
+    airDetail =
+      "Outside US FAA jurisdiction — FAA Class Airspace & LAANC do not apply. " +
+      "Verify airspace class, altitude caps, and permissions with the local national aviation authority (CAA).";
+    airPts = 15;
+  } else if (prov && prov.status === "discontinued") {
     airStatus = "NO-GO";
     airVal = "DISCONTINUED";
     airDetail = `${laancProviderName} consumer LAANC shut down on ${prov.discontinued_date || "2023-06-22"}. Select an active FAA-approved USS.`;

@@ -276,6 +276,36 @@ class TestDecisionEngine(unittest.TestCase):
         self.assertIn("SWBDRONEZONEWAIVERS@CBP.DHS.GOV", tfr_chk["detail"])
         self.assertIn("6/1207", tfr_chk["detail"])
 
+    def test_outside_faa_jurisdiction_caution_and_explainer(self):
+        nws_outside = {"status": "outside_us", "outside_us_coverage": True, "http_status": 404, "hourly": [], "alerts": []}
+        tfr_outside = {
+            "feed_status": "ok",
+            "outside_faa_jurisdiction": True,
+            "inside_active_tfr": False,
+            "inside_nsufr": False,
+            "within_5nm_buffer": False,
+            "nearest_tfr_nm": None,
+        }
+        air_outside = {
+            "status": "ok",
+            "outside_faa_jurisdiction": True,
+            "laanc_likely_required": False,
+            "uasfm_ceiling_ft": None,
+        }
+        d = evaluate_part107(
+            self._metar(), None, nws_outside, tfr_outside, air_outside, self.solar_day, self.aircraft
+        )
+        by_id = {c["id"]: c for c in d["checks"]}
+        self.assertEqual(by_id["tfr"]["status"], "CAUTION")
+        self.assertEqual(by_id["tfr"]["value"], "NON-US / CAA")
+        self.assertEqual(by_id["airspace"]["status"], "CAUTION")
+        self.assertEqual(by_id["airspace"]["value"], "NON-US / CAA")
+        self.assertEqual(by_id["nws"]["status"], "GO")
+        self.assertEqual(by_id["nws"]["value"], "NON-US")
+        self.assertIn("outside US FAA jurisdiction", d["situation_explainer"])
+        self.assertNotIn("Class G", d["situation_explainer"])
+        self.assertNotIn("TFRs are clear", d["situation_explainer"])
+
 
 if __name__ == "__main__":
     unittest.main()

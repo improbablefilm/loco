@@ -525,8 +525,8 @@ class TestMissionsAndPwa(unittest.TestCase):
         coords_py = (repo_root / "core" / "coords.py").read_text(encoding="utf-8")
 
         self.assertTrue(scope_js.exists())
-        self.assertIn('"/js/scope.js?v=89"', sw_js)
-        self.assertIn('uas-part107-v89', sw_js)
+        self.assertIn('"/js/scope.js?v=90"', sw_js)
+        self.assertIn('uas-part107-v90', sw_js)
         # Ensure Primary Verification links were removed and prominent RPIC Decision Authority notice is present
         footer_block = index_html.split('<footer class="doc-footer">', 1)[1].split("</footer>", 1)[0]
         self.assertIn("rpic-authority-box", footer_block)
@@ -576,7 +576,7 @@ class TestMissionsAndPwa(unittest.TestCase):
 
         self.assertTrue(launch_js_path.exists())
         launch_js = launch_js_path.read_text(encoding="utf-8")
-        self.assertIn('"/js/launch_map.js?v=89"', sw_js)
+        self.assertIn('"/js/launch_map.js?v=90"', sw_js)
         # Ensure Launch Map code body stays pure (no weather radar, TFR, airspace, or ADS-B layers)
         launch_code_body = launch_js.split("\n", 1)[1]
         for forbidden in ("mesonet", "nexrad", "FeatureServer", "UASFM", "tfr", "adsb", "flightaware", "windy"):
@@ -679,7 +679,7 @@ class TestMissionsAndPwa(unittest.TestCase):
         for clutter in ("Payload / Sensor", "envelope-bestfor-row", "Ops Notes"):
             self.assertNotIn(clutter, envelope_js)
         self.assertTrue((repo_root / "web" / "js" / "laanc_providers.js").exists())
-        self.assertIn('"/js/laanc_providers.js?v=89"', sw_js)
+        self.assertIn('"/js/laanc_providers.js?v=90"', sw_js)
 
         checklist_js = (repo_root / "web" / "js" / "checklist_view.js").read_text(encoding="utf-8")
         for brand in ("Aloft", "UASidekick", "AutoPylot", "FlyFreely", "SkyWatch"):
@@ -732,7 +732,7 @@ class TestMissionsAndPwa(unittest.TestCase):
             rel_imports = re.findall(r'from\s+"(\.\.?/[^"]+)"', txt)
             for target in rel_imports:
                 self.assertTrue(
-                    target.endswith(".js?v=89"),
+                    target.endswith(".js?v=90"),
                     f"{js_file.name} has unversioned or mismatched import: {target}",
                 )
 
@@ -898,6 +898,37 @@ class TestMissionsAndPwa(unittest.TestCase):
             "setPref",
         ):
             self.assertIn(f"function {sym}", db_js)
+
+    def test_outside_faa_jurisdiction_banners_and_js_parity(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        air_js = (repo_root / "web" / "js" / "airspace_view.js").read_text(encoding="utf-8")
+        tfr_js = (repo_root / "web" / "js" / "tfr_view.js").read_text(encoding="utf-8")
+        map_js = (repo_root / "web" / "js" / "map_view.js").read_text(encoding="utf-8")
+        nws_js = (repo_root / "web" / "js" / "nws_view.js").read_text(encoding="utf-8")
+        dec_js = (repo_root / "web" / "js" / "engine" / "decision_engine.js").read_text(encoding="utf-8")
+        coords_js = (repo_root / "web" / "js" / "engine" / "coords.js").read_text(encoding="utf-8")
+
+        banner = "OUTSIDE FAA JURISDICTION — CHECK LOCAL CAA / NOTAMS"
+        self.assertIn(banner, air_js)
+        self.assertIn("outside_faa_jurisdiction", air_js)
+        self.assertIn("airspace-outside-faa-banner", air_js)
+
+        self.assertIn(banner, tfr_js)
+        self.assertIn("outside_faa_jurisdiction", tfr_js)
+        self.assertIn("tfr-outside-faa-banner", tfr_js)
+
+        self.assertIn("outside_faa_jurisdiction", map_js)
+        self.assertIn("OUTSIDE FAA JURISDICTION · NO FOREIGN OVERLAYS", map_js)
+
+        self.assertIn("outside_us_coverage", nws_js)
+        self.assertIn("OUTSIDE US NWS", nws_js)
+
+        self.assertIn("outside_faa_jurisdiction", dec_js)
+        self.assertIn("NON-US / CAA", dec_js)
+        self.assertIn("outside US FAA jurisdiction", dec_js)
+
+        self.assertIn("export function isOutsideUsBounds", coords_js)
+        self.assertIn("export function isOutsideFaaJurisdiction", coords_js)
 
 
 if __name__ == "__main__":

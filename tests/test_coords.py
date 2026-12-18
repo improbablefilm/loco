@@ -1,6 +1,13 @@
 import unittest
 
-from core.coords import DEFAULT_LOCATION, format_coords, haversine_nm, parse_location_input
+from core.coords import (
+    DEFAULT_LOCATION,
+    format_coords,
+    haversine_nm,
+    is_outside_faa_jurisdiction,
+    is_outside_us_bounds,
+    parse_location_input,
+)
 
 
 class TestCoords(unittest.TestCase):
@@ -63,6 +70,87 @@ class TestCoords(unittest.TestCase):
         self.assertIn("39.85610, -104.67370", fmt["decimal"])
         self.assertIn("N", fmt["dms"])
         self.assertIn("W", fmt["dms"])
+
+    def test_is_outside_us_bounds(self):
+        # US states, DC & territories (all inside -> False)
+        inside_pts = [
+            (39.8561, -104.6737),   # Denver, CO (CONUS)
+            (38.8977, -77.0365),    # Washington, DC
+            (61.2181, -149.9003),   # Anchorage, AK
+            (51.8800, -176.6581),   # Adak, AK (Aleutians W)
+            (52.8400, 173.1700),    # Attu, AK (Aleutians E across 180°)
+            (21.3069, -157.8583),   # Honolulu, HI
+            (18.4655, -66.1057),    # San Juan, PR
+            (18.3381, -64.8941),    # USVI
+            (13.4443, 144.7937),    # Guam
+            (15.1850, 145.7467),    # Saipan, CNMI
+            (-14.2756, -170.7020),  # Pago Pago, American Samoa
+        ]
+        for lat, lon in inside_pts:
+            self.assertFalse(is_outside_us_bounds(lat, lon), f"Expected inside US bounds: {lat}, {lon}")
+
+        # Foreign cities (all outside -> True)
+        outside_pts = [
+            (51.5074, -0.1278),     # London, UK
+            (35.6762, 139.6503),    # Tokyo, JP
+            (21.1619, -86.8515),    # Cancún, MX
+            (48.8566, 2.3522),      # Paris, FR
+            (-33.8688, 151.2093),   # Sydney, AU
+        ]
+        for lat, lon in outside_pts:
+            self.assertTrue(is_outside_us_bounds(lat, lon), f"Expected outside US bounds: {lat}, {lon}")
+
+    def test_is_outside_faa_jurisdiction_dual_signal(self):
+        # Tijuana MX sits inside CONUS bounding box, AND FAA Class_Airspace charts cross-border MMTJ Class D,
+        # but NWS HTTP 404 + empty US-only UASFM grids proves it is outside US FAA jurisdiction.
+        self.assertTrue(
+            is_outside_faa_jurisdiction(
+                32.5149,
+                -117.0382,
+                nws={"status": "outside_us", "outside_us_coverage": True, "http_status": 404},
+                airspace={
+                    "status": "ok",
+                    "laanc_likely_required": True,
+                    "surface_summary": "Controlled Surface Airspace — Class D (MMTJ)",
+                    "uasfm_grids": [],
+                },
+                tfr_summary={"feed_status": "ok", "inside_active_tfr": False, "inside_nsufr": False},
+            )
+        )
+        # Non-empty FAA UASFM LAANC grid exists only in US airspace -> False even if NWS returned 404
+        self.assertFalse(
+            is_outside_faa_jurisdiction(
+                32.7338,
+                -117.1933,
+                nws={"status": "outside_us", "outside_us_coverage": True, "http_status": 404},
+                airspace={"status": "ok", "uasfm_grids": [{"ceiling_ft": 200}]},
+                tfr_summary={"feed_status": "ok", "inside_active_tfr": False, "inside_nsufr": False},
+            )
+        )
+        # Denver CO during transient NWS 503 outage must NOT be falsely flagged outside US
+        self.assertFalse(
+            is_outside_faa_jurisdiction(
+                39.8561,
+                -104.6737,
+                nws={"status": "error", "error": "HTTP 503"},
+                airspace={"status": "ok", "laanc_likely_required": False, "surface_airspace": [], "uasfm_grids": []},
+                tfr_summary={"feed_status": "ok", "inside_active_tfr": False, "inside_nsufr": False},
+            )
+        )
+        # Active FAA hit (e.g. § 99.7 NSUFR border strip at Brownsville TX) always keeps FAA jurisdiction
+        self.assertFalse(
+            is_outside_faa_jurisdiction(
+                25.9017,
+                -97.4975,
+                nws={"status": "outside_us", "outside_us_coverage": True},
+                airspace={"status": "ok"},
+                tfr_summary={"feed_status": "ok", "inside_nsufr": True},
+            )
+        )
+        # London UK offline (no NWS response) falls back to bounds check -> True
+        self.assertTrue(
+            is_outside_faa_jurisdiction(51.5074, -0.1278, nws=None, airspace=None, tfr_summary=None)
+        )
 
 
 if __name__ == "__main__":
