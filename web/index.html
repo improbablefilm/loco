@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/vendor/leaflet.css?v=90">
-  <link rel="stylesheet" href="/css/styles.css?v=90">
+  <link rel="stylesheet" href="/vendor/leaflet.css?v=91">
+  <link rel="stylesheet" href="/css/styles.css?v=91">
   <link rel="stylesheet" href="/css/print.css" media="print">
 </head>
 
@@ -63,7 +63,7 @@
             <div class="launch-search-wrap">
               <div class="launch-search-bar">
                 <input id="launch-search-input" type="text"
-                  placeholder="Search US city, ZIP code, P.O. Box + ZIP, address, or landmark..." autocomplete="off">
+                  placeholder="Search city, postal/ZIP code, address, landmark, or airport worldwide..." autocomplete="off">
                 <button type="button" id="btn-launch-search" class="btn btn-secondary btn-sm">Find</button>
               </div>
               <div id="launch-search-results" class="launch-search-results hidden" role="listbox"
@@ -138,7 +138,7 @@
               <label for="location-input">Target Coordinates / Maps URL / ICAO</label>
               <div class="inline-row">
                 <input id="location-input" type="text"
-                  placeholder="Paste US coords (39.8561, -104.6737), DMS, Google Maps URL, or ICAO (KDEN, KLAX, KJFK)"
+                  placeholder="Paste coords (39.8561, -104.6737), DMS, Google Maps URL, or ICAO (KDEN, KLAX, EGLL)"
                   autocomplete="off">
                 <button type="button" id="btn-use-gps" class="btn btn-secondary btn-sm"
                   title="Use device GPS coordinates">GPS</button>
@@ -706,9 +706,9 @@
   <div id="toast" class="toast hidden"></div>
   <section id="print-brief-sheet" class="print-only" aria-hidden="true"></section>
 
-  <script src="/vendor/leaflet.js?v=90"></script>
-  <script src="/js/sw_register.js?v=90"></script>
-  <script type="module" src="/js/app.js?v=90"></script>
+  <script src="/vendor/leaflet.js?v=91"></script>
+  <script src="/js/sw_register.js?v=91"></script>
+  <script type="module" src="/js/app.js?v=91"></script>
 </body>
 
 </html>

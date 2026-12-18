@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=90";
-import { getLocoScope } from "../scope.js?v=90";
+import * as db from "../db.js?v=91";
+import { getLocoScope } from "../scope.js?v=91";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -17,10 +17,10 @@ import {
   isOutsideFaaJurisdiction,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=90";
-import { evaluatePart107 } from "./decision_engine.js?v=90";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace, queryFaaSecurityRestrictions } from "./geo_airspace.js?v=90";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=90";
+} from "./coords.js?v=91";
+import { evaluatePart107 } from "./decision_engine.js?v=91";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace, queryFaaSecurityRestrictions } from "./geo_airspace.js?v=91";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=91";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;
@@ -932,7 +932,7 @@ export async function geocodeLocation(query) {
     };
   }
 
-  const ckey = `geocode:v1:${cleaned.toLowerCase()}:5`;
+  const ckey = `geocode:v2:${cleaned.toLowerCase()}:5`;
   const cached = db.getCache(ckey);
   if (Array.isArray(cached)) {
     return {
@@ -970,7 +970,12 @@ export async function geocodeLocation(query) {
     seen.add(key);
 
     const addr = item.address || {};
-    const shortParts = [addr.city || addr.town || addr.village || addr.hamlet || addr.county || "", addr.state_code || addr.state || "", addr.postcode || ""].filter(Boolean);
+    const shortParts = [
+      addr.city || addr.town || addr.village || addr.hamlet || addr.county || "",
+      addr.state_code || addr.state || "",
+      addr.postcode || "",
+      addr.country_code ? String(addr.country_code).toUpperCase() : "",
+    ].filter(Boolean);
     const displayName = String(item.display_name || "").trim();
     const shortName = shortParts.length ? shortParts.join(", ") : displayName.split(",").slice(0, 3).join(",").trim() || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 

@@ -1,7 +1,7 @@
 /** Launch L.O.C.O. From Map ("Run L.O.C.O. Here") — pure coordinate picker without weather, airspace, or TFR layers */
 
-import { geocodeLocation } from "./api.js?v=90";
-import { escapeHtml } from "./weather_view.js?v=90";
+import { geocodeLocation } from "./api.js?v=91";
+import { escapeHtml } from "./weather_view.js?v=91";
 
 const launchState = {
   map: null,
@@ -211,7 +211,7 @@ async function runMapSearch() {
   const statusEl = document.getElementById("launch-map-status");
   const q = (input?.value || "").trim();
   if (!q) {
-    if (statusEl) statusEl.textContent = "Enter a city, ZIP code, P.O. Box + ZIP, or address";
+    if (statusEl) statusEl.textContent = "Enter a city, postal/ZIP code, address, landmark, or airport";
     input?.focus();
     return;
   }
@@ -225,7 +225,7 @@ async function runMapSearch() {
     const results = data.results || [];
     if (!results.length) {
       hideSearchResults();
-      if (statusEl) statusEl.textContent = `No US locations found for "${q}" — try City, State or 5-digit ZIP`;
+      if (statusEl) statusEl.textContent = `No locations found for "${q}" — try City, Country, postal code, or coordinates`;
       return;
     }
     focusMapResult(results[0], { openPopup: true });

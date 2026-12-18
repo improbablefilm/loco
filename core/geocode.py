@@ -1,4 +1,4 @@
-"""US city, ZIP code, address, landmark, airport, and P.O. Box geocoding (OpenStreetMap Nominatim + offline lookup)."""
+"""Worldwide city, postal/ZIP code, address, landmark, airport, and P.O. Box geocoding (OpenStreetMap Nominatim + offline lookup)."""
 
 from __future__ import annotations
 
@@ -134,7 +134,7 @@ def _fetch_nominatim(params: dict[str, Any], timeout: int = 8) -> list[dict[str,
 
 
 def geocode_query(raw_query: str, limit: int = 5) -> dict[str, Any]:
-    """Resolve US city, ZIP, P.O. Box + ZIP/city, address, airport, or coords for map focus."""
+    """Resolve worldwide city, postal/ZIP code, P.O. Box + ZIP/city, address, airport, or coords for map focus."""
     cleaned, had_po_box = sanitize_geocode_query(raw_query)
 
     # 1. Known US airport match (without treating 3-4 letter cities like Reno/Mesa as airports)
@@ -170,7 +170,7 @@ def geocode_query(raw_query: str, limit: int = 5) -> dict[str, Any]:
             pass
 
     # 3. Persistent SQLite cache lookup
-    cache_key = f"geocode_v1:{cleaned.lower()}"
+    cache_key = f"geocode_v2:{cleaned.lower()}"
     cached = db.cache_get(cache_key)
     if isinstance(cached, list):
         results = [{**item, "po_box_fallback": had_po_box} for item in cached[:limit]]
@@ -182,10 +182,9 @@ def geocode_query(raw_query: str, limit: int = 5) -> dict[str, Any]:
             "results": results,
         }
 
-    # 4. Query OpenStreetMap Nominatim (US scope)
+    # 4. Query OpenStreetMap Nominatim (worldwide scope)
     base_params: dict[str, Any] = {
         "format": "jsonv2",
-        "countrycodes": "us",
         "addressdetails": "1",
         "limit": str(max(1, min(10, int(limit)))),
     }

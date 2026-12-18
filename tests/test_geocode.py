@@ -93,6 +93,29 @@ class TestGeocode(unittest.TestCase):
                 else:
                     os.environ["UAS_DB_PATH"] = prev_db
 
+    def test_worldwide_nominatim_no_countrycodes_lock(self):
+        cases = [
+            ("Tokyo, Japan", [{"lat": "35.6762", "lon": "139.6503", "display_name": "Tokyo, Japan", "addresstype": "city", "class": "boundary"}]),
+            ("London, UK", [{"lat": "51.5074", "lon": "-0.1278", "display_name": "London, United Kingdom", "addresstype": "city", "class": "boundary"}]),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_db = os.environ.get("UAS_DB_PATH")
+            os.environ["UAS_DB_PATH"] = str(Path(tmpdir) / "geo_world.db")
+            try:
+                for q, payload in cases:
+                    with patch("core.geocode._fetch_nominatim", return_value=payload) as mock_fetch:
+                        res = geocode.geocode_query(q)
+                        self.assertTrue(mock_fetch.called)
+                        params = mock_fetch.call_args[0][0]
+                        self.assertNotIn("countrycodes", params)
+                        self.assertEqual(len(res["results"]), 1)
+                        self.assertIn(q.split(",")[0], res["results"][0]["label"])
+            finally:
+                if prev_db is None:
+                    os.environ.pop("UAS_DB_PATH", None)
+                else:
+                    os.environ["UAS_DB_PATH"] = prev_db
+
 
 if __name__ == "__main__":
     unittest.main()

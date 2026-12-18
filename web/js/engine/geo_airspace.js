@@ -3,8 +3,8 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=90";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=90";
+import * as db from "../db.js?v=91";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=91";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";

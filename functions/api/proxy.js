@@ -158,7 +158,6 @@ function buildUpstreamRequest(url) {
       const val = sp.get(key);
       if (val) u.searchParams.set(key, val);
     }
-    u.searchParams.set("countrycodes", "us");
     u.searchParams.set("format", "jsonv2");
     if (!u.searchParams.has("q") && !u.searchParams.has("postalcode")) {
       throw new Error("Missing search query for nominatim");
