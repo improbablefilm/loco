@@ -5,8 +5,8 @@
  * Mirrors the exact REST response shapes of server.py & core/collectors.py so app.js & views work unchanged.
  */
 
-import * as db from "../db.js?v=88";
-import { getLocoScope } from "../scope.js?v=88";
+import * as db from "../db.js?v=89";
+import { getLocoScope } from "../scope.js?v=89";
 import {
   KNOWN_AIRPORTS,
   bearingCardinal,
@@ -16,10 +16,10 @@ import {
   haversineNm,
   parseLocationInput,
   resolveTimezone,
-} from "./coords.js?v=88";
-import { evaluatePart107 } from "./decision_engine.js?v=88";
-import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace } from "./geo_airspace.js?v=88";
-import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=88";
+} from "./coords.js?v=89";
+import { evaluatePart107 } from "./decision_engine.js?v=89";
+import { analyzeTfrs, fetchLiveTraffic as trafficFetch, queryFaaAirspace, queryFaaSecurityRestrictions } from "./geo_airspace.js?v=89";
+import { normalizeAwcMetar, normalizeAwcTaf, parseRawMetar, parseRawTaf } from "./weather_parsers.js?v=89";
 
 const METAR_TTL_S = 180;
 const TAF_TTL_S = 300;
@@ -469,8 +469,10 @@ async function collectWindsAloft(lat, lon, { refresh = false } = {}) {
 async function collectTfrs(lat, lon, { scope = "nationwide", refresh = false } = {}) {
   const t0 = performance.now();
   const rawKey = `faa_tfr_raw_v1:${scope}`;
+  const nsufrKey = `nsufr_v1:${lat.toFixed(4)}:${lon.toFixed(4)}`;
   let wfsJson = null;
   let tfrList = null;
+  let nsufrData = null;
   let cachedRaw = false;
 
   if (!refresh) {
@@ -480,27 +482,50 @@ async function collectTfrs(lat, lon, { scope = "nationwide", refresh = false } =
       tfrList = cached.list;
       cachedRaw = true;
     }
-  }
-
-  let errMsg = null;
-  if (wfsJson === null && tfrList === null) {
-    const [wfsRes, listRes] = await Promise.allSettled([
-      fetchJsonTimed("/api/proxy?target=faa_tfr_wfs", { timeoutMs: 14000 }),
-      fetchJsonTimed("/api/proxy?target=faa_tfr_list", { timeoutMs: 14000 }),
-    ]);
-    const errs = [];
-    if (wfsRes.status === "fulfilled") wfsJson = wfsRes.value.data;
-    else errs.push(`WFS: ${wfsRes.reason?.message || wfsRes.reason}`);
-    if (listRes.status === "fulfilled") tfrList = listRes.value.data;
-    else errs.push(`List: ${listRes.reason?.message || listRes.reason}`);
-    errMsg = errs.length ? errs.join("; ") : null;
-
-    if (wfsJson !== null || tfrList !== null) {
-      db.setCache(rawKey, { wfs: wfsJson, list: tfrList }, TFR_TTL_S);
+    const cachedNsufr = db.getCache(nsufrKey);
+    if (cachedNsufr) {
+      nsufrData = cachedNsufr;
     }
   }
 
+  let errMsg = null;
+  const tasks = [];
   if (wfsJson === null && tfrList === null) {
+    tasks.push(
+      Promise.allSettled([
+        fetchJsonTimed("/api/proxy?target=faa_tfr_wfs", { timeoutMs: 14000 }),
+        fetchJsonTimed("/api/proxy?target=faa_tfr_list", { timeoutMs: 14000 }),
+      ]).then(([wfsRes, listRes]) => {
+        const errs = [];
+        if (wfsRes.status === "fulfilled") wfsJson = wfsRes.value.data;
+        else errs.push(`WFS: ${wfsRes.reason?.message || wfsRes.reason}`);
+        if (listRes.status === "fulfilled") tfrList = listRes.value.data;
+        else errs.push(`List: ${listRes.reason?.message || listRes.reason}`);
+        errMsg = errs.length ? errs.join("; ") : null;
+        if (wfsJson !== null || tfrList !== null) {
+          db.setCache(rawKey, { wfs: wfsJson, list: tfrList }, TFR_TTL_S);
+        }
+      })
+    );
+  }
+  if (nsufrData === null) {
+    tasks.push(
+      queryFaaSecurityRestrictions(lat, lon)
+        .then((res) => {
+          nsufrData = res;
+          db.setCache(nsufrKey, res, 1800);
+        })
+        .catch(() => {
+          nsufrData = { point_hits: [], bbox_features: [] };
+        })
+    );
+  }
+  if (tasks.length) {
+    await Promise.all(tasks);
+  }
+
+  const hasNsufr = Boolean(nsufrData && ((nsufrData.point_hits || []).length || (nsufrData.bbox_features || []).length));
+  if (wfsJson === null && tfrList === null && !hasNsufr) {
     return [
       {
         scope,
@@ -508,6 +533,8 @@ async function collectTfrs(lat, lon, { scope = "nationwide", refresh = false } =
         error: errMsg || "FAA TFR feed unavailable",
         total_national_tfrs: 0,
         inside_active_tfr: false,
+        inside_nsufr: false,
+        active_nsufr_hits: [],
         within_5nm_buffer: false,
         nearest_tfr_nm: null,
         ops_area_tfrs: [],
@@ -519,7 +546,7 @@ async function collectTfrs(lat, lon, { scope = "nationwide", refresh = false } =
     ];
   }
 
-  const summary = analyzeTfrs(lat, lon, wfsJson, tfrList, { scope });
+  const summary = analyzeTfrs(lat, lon, wfsJson, tfrList, { scope, nsufrData });
   summary.feed_status = wfsJson ? "ok" : "degraded";
   summary.error = errMsg;
   return [

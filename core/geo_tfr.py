@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from typing import Any
 
 from core.coords import haversine_nm
@@ -126,6 +127,199 @@ def _normalize_notam_id(raw: str | None) -> str:
     return str(raw).strip().split("-", 1)[0]
 
 
+def _find_related_notam(
+    props: dict[str, Any],
+    meta_by_id: dict[str, dict[str, Any]],
+    seen_ids: set[str],
+) -> tuple[str | None, str | None, str]:
+    base_val = str(props.get("Base") or "").strip().upper()
+    branch = str(props.get("Branch") or "").strip().upper()
+    state_raw = str(props.get("State") or "").strip().upper()
+    states = {s.strip() for s in state_raw.split(",") if s.strip()}
+
+    best_nid: str | None = None
+    best_desc = ""
+    for nid, meta in meta_by_id.items():
+        if nid in seen_ids:
+            continue
+        m_type = str(meta.get("type") or "").upper()
+        m_fac = str(meta.get("facility") or "").strip().upper()
+        m_state = str(meta.get("state") or "").strip().upper()
+        m_desc = str(meta.get("description") or "")
+        m_desc_u = m_desc.upper()
+        if "SECURITY" not in m_type and "99.7" not in m_desc_u and "BORDER" not in m_desc_u:
+            continue
+        if m_fac and base_val and m_fac == base_val and m_state and m_state in states:
+            best_nid = nid
+            best_desc = m_desc
+            break
+        if "BORDER" in m_desc_u and branch == "CBP" and m_state and m_state in states:
+            best_nid = nid
+            best_desc = m_desc
+            # keep looking for exact facility match first
+    if best_nid:
+        detail_url = f"https://tfr.faa.gov/tfr3/?page=detail_{best_nid.replace('/', '_')}"
+        return best_nid, detail_url, best_desc
+    return None, None, ""
+
+
+def _normalize_security_records(
+    lat: float,
+    lon: float,
+    nsufr_data: dict[str, Any] | None,
+    meta_by_id: dict[str, dict[str, Any]],
+    seen_ids: set[str],
+    ops_radius_nm: float,
+    regional_radius_nm: float,
+    now_ms: int | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if not nsufr_data:
+        return [], []
+
+    ref_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    merged: dict[str, dict[str, Any]] = {}
+
+    def _record_key(props: dict[str, Any], source: str) -> str:
+        ident = str(props.get("FAA_ID") or props.get("NAME") or props.get("GLOBAL_ID") or props.get("OBJECTID") or "").strip()
+        return f"{source}:{ident}"
+
+    for item in nsufr_data.get("point_hits") or []:
+        source = str(item.get("_source") or "nsufr")
+        props = item.get("attributes") or item.get("properties") or item
+        key = _record_key(props, source)
+        if not key or key.endswith(":"):
+            continue
+        merged[key] = {"source": source, "props": dict(props), "geom": None, "point_hit": True}
+
+    for feat in nsufr_data.get("bbox_features") or []:
+        source = str(feat.get("_source") or (feat.get("properties") or {}).get("_source") or "nsufr")
+        props = feat.get("properties") or feat.get("attributes") or {}
+        geom = feat.get("geometry")
+        key = _record_key(props, source)
+        if not key or key.endswith(":"):
+            continue
+        if key in merged:
+            merged[key]["geom"] = geom or merged[key]["geom"]
+            merged[key]["props"] = {**props, **merged[key]["props"]}
+        else:
+            merged[key] = {"source": source, "props": dict(props), "geom": geom, "point_hit": False}
+
+    entries: list[dict[str, Any]] = []
+    map_features: list[dict[str, Any]] = []
+
+    for rec in merged.values():
+        source = rec["source"]
+        props = rec["props"]
+        geom = rec["geom"]
+        point_hit = rec["point_hit"]
+
+        if source == "part_time_nsufr" or ("ACTIVETIME" in props and "ENDTIME" in props):
+            active_ms = props.get("ACTIVETIME")
+            end_ms = props.get("ENDTIME")
+            alert_ms = props.get("ALERTTIME")
+            if isinstance(end_ms, (int, float)) and end_ms < ref_ms:
+                continue
+            is_active = isinstance(active_ms, (int, float)) and isinstance(end_ms, (int, float)) and (active_ms <= ref_ms <= end_ms)
+            is_upcoming = isinstance(alert_ms, (int, float)) and isinstance(active_ms, (int, float)) and (alert_ms <= ref_ms < active_ms)
+            if not is_active and not is_upcoming:
+                continue
+            upcoming = not is_active
+        else:
+            upcoming = False
+
+        if source == "prohibited" or str(props.get("TYPE_CODE") or "").strip().upper() == "P":
+            category = "PROHIBITED"
+            notam_id = str(props.get("NAME") or props.get("OBJECTID") or "PROHIBITED").strip()
+            proponent = "FAA Prohibited Area"
+            floor_txt = "Surface"
+            upper_val = props.get("UPPER_VAL")
+            upper_uom = str(props.get("UPPER_UOM") or "FT").strip()
+            upper_code = str(props.get("UPPER_CODE") or "MSL").strip()
+            ceiling_txt = f"{upper_val} {upper_uom} {upper_code}".strip() if upper_val not in (None, "") else "Unlim"
+            poc = "FAA / Controlling Agency (14 CFR § 91.133 — Flight Prohibited)"
+            city = str(props.get("CITY") or "").strip()
+            state = str(props.get("STATE") or "").strip().upper()
+            title = f"Prohibited Area {notam_id}" + (f" — {city}, {state}" if city or state else "")
+            legal = "14 CFR 91.133"
+            related_notam, detail_url = None, None
+        else:
+            category = "SECURITY"
+            notam_id = str(props.get("FAA_ID") or props.get("Facility") or props.get("Base") or "NSUFR").strip()
+            prop_parts = [str(props.get("Proponent") or "").strip(), str(props.get("Branch") or "").strip()]
+            proponent = " / ".join(p for p in prop_parts if p) or "DOD / DHS"
+            floor_txt = str(props.get("Floor") or "Surface").strip()
+            ceiling_txt = str(props.get("Ceiling") or "400' AGL").strip()
+            poc = str(props.get("POC") or "").strip()
+            state = str(props.get("State") or "").strip().upper()
+            related_notam, detail_url, related_desc = _find_related_notam(props, meta_by_id, seen_ids)
+            base_lbl = str(props.get("Base") or "").strip()
+            fac_lbl = str(props.get("Facility") or "").strip()
+            label_parts = [p for p in (base_lbl, fac_lbl) if p]
+            title_base = " ".join(label_parts) or notam_id
+            if related_desc:
+                title = f"14 CFR § 99.7 NSUFR — {related_desc}"
+            else:
+                title = f"14 CFR § 99.7 National Security UAS Flight Restriction ({title_base})"
+            if upcoming:
+                title = f"[UPCOMING] {title}"
+            legal = "14 CFR 99.7 SSI"
+
+        inside_geom = bool(point_hit or (geom is not None and point_in_geometry(lon, lat, geom)))
+        inside = inside_geom and not upcoming
+        dist_nm = 0.0 if inside_geom else (distance_to_geometry_nm(lat, lon, geom) if geom is not None else None)
+        in_ops = inside or (dist_nm is not None and dist_nm <= ops_radius_nm)
+        in_region = inside or (dist_nm is not None and dist_nm <= regional_radius_nm)
+
+        entry = {
+            "notam_id": notam_id,
+            "state": state,
+            "facility": str(props.get("Base") or "").strip().upper(),
+            "title": title,
+            "legal": legal,
+            "category": category,
+            "last_modified": None,
+            "inside": inside,
+            "distance_nm": dist_nm,
+            "in_ops_area": in_ops,
+            "in_regional_area": in_region,
+            "has_geometry": geom is not None,
+            "is_nsufr": True,
+            "upcoming": upcoming,
+            "proponent": proponent,
+            "floor": floor_txt,
+            "ceiling": ceiling_txt,
+            "poc": poc,
+            "related_notam": related_notam,
+            "detail_url": detail_url,
+        }
+        entries.append(entry)
+
+        if geom is not None and (in_ops or in_region):
+            map_features.append({
+                "type": "Feature",
+                "geometry": geom,
+                "properties": {
+                    "notam_id": notam_id,
+                    "state": state,
+                    "title": title,
+                    "category": category,
+                    "inside": inside,
+                    "distance_nm": dist_nm,
+                    "in_ops_area": in_ops,
+                    "is_nsufr": True,
+                    "upcoming": upcoming,
+                    "proponent": proponent,
+                    "floor": floor_txt,
+                    "ceiling": ceiling_txt,
+                    "poc": poc,
+                    "related_notam": related_notam,
+                    "detail_url": detail_url,
+                },
+            })
+
+    return entries, map_features
+
+
 def analyze_tfrs(
     lat: float,
     lon: float,
@@ -134,6 +328,8 @@ def analyze_tfrs(
     ops_radius_nm: float = 25.0,
     scope: str = "nationwide",
     regional_radius_nm: float = 150.0,
+    nsufr_data: dict[str, Any] | None = None,
+    now_ms: int | None = None,
 ) -> dict[str, Any]:
     """Combine FAA WFS polygons and TFR JSON list, scoring ops radius, regional, and US national awareness."""
     scope_norm = (scope or "nationwide").strip().lower()
@@ -222,6 +418,20 @@ def analyze_tfrs(
             "has_geometry": False,
         })
 
+    # Merge official FAA 14 CFR 99.7 NSUFR & Prohibited Areas polygons/hits
+    nsufr_entries, nsufr_map_features = _normalize_security_records(
+        lat,
+        lon,
+        nsufr_data,
+        meta_by_id,
+        seen_ids,
+        ops_radius_nm,
+        regional_radius_nm,
+        now_ms=now_ms,
+    )
+    all_tfrs.extend(nsufr_entries)
+    map_features_raw.extend(nsufr_map_features)
+
     def _sort_key(item: dict[str, Any]) -> tuple[int, float, str]:
         return (
             0 if item["inside"] else 1,
@@ -237,8 +447,10 @@ def analyze_tfrs(
 
     national_tfrs = sorted(all_tfrs, key=_sort_key)[:200]
 
+    active_nsufr_hits = [t for t in all_tfrs if t.get("inside") and t.get("is_nsufr")]
+    inside_nsufr = bool(active_nsufr_hits)
     inside_any = any(t["inside"] for t in all_tfrs)
-    within_buffer = any(t["distance_nm"] is not None and 0.0 < t["distance_nm"] <= 5.0 for t in all_tfrs)
+    within_buffer = any(t["distance_nm"] is not None and 0.0 < t["distance_nm"] <= 5.0 and not t.get("upcoming") for t in all_tfrs)
     nearest_nm = min(
         (t["distance_nm"] for t in all_tfrs if t["distance_nm"] is not None),
         default=None,
@@ -250,6 +462,8 @@ def analyze_tfrs(
         "ops_radius_nm": ops_radius_nm,
         "regional_radius_nm": regional_radius_nm,
         "inside_active_tfr": inside_any,
+        "inside_nsufr": inside_nsufr,
+        "active_nsufr_hits": active_nsufr_hits,
         "within_5nm_buffer": within_buffer,
         "nearest_tfr_nm": nearest_nm,
         "ops_area_tfrs": ops_area,

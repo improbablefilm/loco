@@ -180,6 +180,8 @@ def _build_situation_explainer(
 
     if not tfr_summary or tfr_summary.get("feed_status") == "error":
         tfr_txt = "TFR feed requires manual verification"
+    elif tfr_summary.get("inside_nsufr"):
+        tfr_txt = "coordinates lie INSIDE a 14 CFR 99.7 National Security UAS Flight Restriction (National Defense Airspace — all UAS operations prohibited without prior agency coordination)"
     elif tfr_summary.get("inside_active_tfr"):
         tfr_txt = "coordinates lie inside an active TFR"
     elif tfr_summary.get("within_5nm_buffer"):
@@ -516,6 +518,25 @@ def evaluate_part107(
         tfr_val = "VERIFY"
         tfr_detail = "FAA TFR feed unavailable — verify directly on tfr.faa.gov and Aloft before flight."
         tfr_pts = 18
+    elif tfr_summary.get("inside_nsufr"):
+        hits = tfr_summary.get("active_nsufr_hits") or []
+        hit = hits[0] if hits else {}
+        is_prohibited = hit.get("category") == "PROHIBITED"
+        tfr_status = "NO-GO"
+        tfr_val = "PROHIBITED" if is_prohibited else "99.7 SSI"
+        nid = hit.get("notam_id") or "NSUFR"
+        rel = hit.get("related_notam")
+        rel_txt = f" (FDC {rel})" if rel else ""
+        fl_txt = f"{hit.get('floor') or 'Surface'}–{hit.get('ceiling') or '400 ft AGL'}"
+        prop_txt = hit.get("proponent") or "DOD / DHS"
+        poc_txt = hit.get("poc") or "See FAA Domestic Notice / tfr.faa.gov"
+        head = "FAA Prohibited Area" if is_prohibited else "14 CFR § 99.7 National Defense Airspace / Special Security Instructions (SSI)"
+        tfr_detail = (
+            f"Coordinates lie INSIDE {head} {nid}{rel_txt} ({fl_txt}, {prop_txt}). "
+            f"Prior coordination required — POC: {poc_txt}. "
+            "Statutory enforcement notice: 49 U.S.C. § 40103(b)(3); 10 U.S.C. § 130i / 6 U.S.C. § 124n."
+        )
+        tfr_pts = 100
     elif tfr_summary.get("inside_active_tfr"):
         tfr_status = "NO-GO"
         tfr_val = "ACTIVE"
@@ -748,6 +769,8 @@ def evaluate_part107(
 
     # Effective legal max sUAS altitude (AGL)
     caps = [400]
+    if tfr_summary and (tfr_summary.get("inside_active_tfr") or tfr_summary.get("inside_nsufr")):
+        caps.append(0)
     if min_cloud_max_alt is not None:
         caps.append(max(0, min_cloud_max_alt))
     if aloft_status in ("approved", "sgi") and aloft_ceiling_ft is not None:

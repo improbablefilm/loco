@@ -244,6 +244,38 @@ class TestDecisionEngine(unittest.TestCase):
         self.assertEqual(d_sgi_ok["verdict"], "GO")
         self.assertEqual(d_sgi_ok["effective_max_alt_ft"], 250)
 
+    def test_nsufr_hard_nogo_zero_ceiling_and_poc(self):
+        tfr_nsufr = {
+            "feed_status": "ok",
+            "inside_active_tfr": True,
+            "inside_nsufr": True,
+            "within_5nm_buffer": False,
+            "nearest_tfr_nm": 0.0,
+            "active_nsufr_hits": [
+                {
+                    "notam_id": "20261016-DHS-ZHU-3",
+                    "related_notam": "6/1207",
+                    "category": "SECURITY",
+                    "proponent": "DHS / CBP",
+                    "floor": "Surface",
+                    "ceiling": "400' AGL",
+                    "poc": "SWBDRONEZONEWAIVERS@CBP.DHS.GOV CBP AT 951-570-4185",
+                }
+            ],
+        }
+        d = evaluate_part107(
+            self._metar(), None, self.nws_ok, tfr_nsufr, self.air_g, self.solar_day, self.aircraft
+        )
+        self.assertEqual(d["verdict"], "NO-GO")
+        self.assertEqual(d["risk_score"], 100)
+        self.assertEqual(d["effective_max_alt_ft"], 0)
+        self.assertEqual(d["limiting_factor"]["label"], "TFR & NOTAMs")
+        tfr_chk = next(c for c in d["checks"] if c["id"] == "tfr")
+        self.assertEqual(tfr_chk["value"], "99.7 SSI")
+        self.assertIn("99.7", tfr_chk["detail"])
+        self.assertIn("SWBDRONEZONEWAIVERS@CBP.DHS.GOV", tfr_chk["detail"])
+        self.assertIn("6/1207", tfr_chk["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

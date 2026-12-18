@@ -28,6 +28,12 @@ TFR_WFS_URL = (
     "&typeName=TFR:V_TFR_LOC&outputFormat=application/json&srsName=EPSG:4326"
 )
 TFR_LIST_URL = "https://tfr.faa.gov/tfrapi/exportTfrList"
+NSUFR_URL = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/DoD_Mar_13/FeatureServer/0/query"
+PART_TIME_NSUFR_URL = (
+    "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"
+    "Part_Time_National_Security_UAS_Flight_Restrictions/FeatureServer/0/query"
+)
+PROHIBITED_URL = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Prohibited_Areas/FeatureServer/0/query"
 
 
 class TTLCache:
@@ -430,8 +436,87 @@ def collect_winds_aloft(lat: float, lon: float, force_refresh: bool = False) -> 
     return {"data": data, "cached": cached}
 
 
+def _fetch_nsufr_data(lat: float, lon: float, force_refresh: bool = False) -> dict[str, Any]:
+    """Query official FAA ArcGIS NSUFR (14 CFR 99.7), Part-Time NSUFR, and Prohibited Areas."""
+    cache_key = f"nsufr_v1:{round(lat, 4)}:{round(lon, 4)}"
+
+    def _query_all() -> dict[str, Any]:
+        layers = [
+            ("nsufr", NSUFR_URL, "OBJECTID,FAA_ID,Proponent,Branch,Base,Facility,Airspace,Reason,State,POC,Floor,Ceiling"),
+            ("part_time_nsufr", PART_TIME_NSUFR_URL, "OBJECTID,FAA_ID,Proponent,Branch,Base,Facility,Airspace,Reason,State,POC,Floor,Ceiling,ALERTTIME,ACTIVETIME,ENDTIME,ALERTYPE"),
+            ("prohibited", PROHIBITED_URL, "OBJECTID,GLOBAL_ID,NAME,TYPE_CODE,CITY,STATE,UPPER_VAL,UPPER_UOM,UPPER_CODE"),
+        ]
+        delta_deg = 0.42
+        geom_env = f"{lon - delta_deg},{lat - delta_deg},{lon + delta_deg},{lat + delta_deg}"
+        point_hits: list[dict[str, Any]] = []
+        bbox_features: list[dict[str, Any]] = []
+
+        def _fetch_point(spec: tuple[str, str, str]) -> list[dict[str, Any]]:
+            source, url_base, fields = spec
+            params = urllib.parse.urlencode({
+                "geometry": f"{lon},{lat}",
+                "geometryType": "esriGeometryPoint",
+                "inSR": "4326",
+                "spatialRel": "esriSpatialRelIntersects",
+                "outFields": fields,
+                "returnGeometry": "false",
+                "f": "json",
+            })
+            data = http_get_json(f"{url_base}?{params}", timeout=10)
+            out: list[dict[str, Any]] = []
+            for feat in (data.get("features") or []):
+                attrs = feat.get("attributes") or {}
+                attrs["_source"] = source
+                out.append({"_source": source, "attributes": attrs})
+            return out
+
+        def _fetch_bbox(spec: tuple[str, str, str]) -> list[dict[str, Any]]:
+            source, url_base, fields = spec
+            params = urllib.parse.urlencode({
+                "f": "geojson",
+                "geometry": geom_env,
+                "geometryType": "esriGeometryEnvelope",
+                "inSR": "4326",
+                "outSR": "4326",
+                "spatialRel": "esriSpatialRelIntersects",
+                "outFields": fields,
+                "returnGeometry": "true",
+                "geometryPrecision": "4",
+                "maxAllowableOffset": "0.0005",
+                "resultRecordCount": "80",
+            })
+            data = http_get_json(f"{url_base}?{params}", timeout=12)
+            out: list[dict[str, Any]] = []
+            for feat in (data.get("features") or []):
+                if not isinstance(feat, dict) or not feat.get("geometry"):
+                    continue
+                feat_copy = dict(feat)
+                feat_copy["_source"] = source
+                out.append(feat_copy)
+            return out
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs_pt = [pool.submit(_fetch_point, spec) for spec in layers]
+            futs_bb = [pool.submit(_fetch_bbox, spec) for spec in layers]
+            for fut in futs_pt:
+                try:
+                    point_hits.extend(fut.result())
+                except Exception:
+                    pass
+            for fut in futs_bb:
+                try:
+                    bbox_features.extend(fut.result())
+                except Exception:
+                    pass
+
+        return {"point_hits": point_hits, "bbox_features": bbox_features}
+
+    data, _ = _cached_fetch(cache_key, 1800.0, force_refresh, _query_all, persist=True)
+    return data if isinstance(data, dict) else {"point_hits": [], "bbox_features": []}
+
+
 def collect_tfrs(lat: float, lon: float, force_refresh: bool = False) -> dict[str, Any]:
-    """Collector 4: FAA WFS GeoJSON + TFR list metadata, evaluated against ops coordinates."""
+    """Collector 4: FAA WFS GeoJSON + TFR list + official 14 CFR 99.7 NSUFR & Prohibited Areas."""
 
     def _fetch_raw_feeds():
         wfs = None
@@ -447,13 +532,22 @@ def collect_tfrs(lat: float, lon: float, force_refresh: bool = False) -> dict[st
             errors.append(f"List: {exc}")
         return {"wfs": wfs, "list": tfr_list, "errors": errors}
 
-    raw_feeds, cached = _cached_fetch("tfr_national_feeds", 300.0, force_refresh, _fetch_raw_feeds, persist=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_raw = pool.submit(_cached_fetch, "tfr_national_feeds", 300.0, force_refresh, _fetch_raw_feeds, True)
+        fut_nsufr = pool.submit(_fetch_nsufr_data, lat, lon, force_refresh)
+        raw_feeds, cached = fut_raw.result()
+        try:
+            nsufr_data = fut_nsufr.result()
+        except Exception:
+            nsufr_data = {"point_hits": [], "bbox_features": []}
+
     wfs = raw_feeds.get("wfs")
     tfr_list = raw_feeds.get("list")
     errors = raw_feeds.get("errors") or []
+    has_nsufr = bool((nsufr_data or {}).get("point_hits") or (nsufr_data or {}).get("bbox_features"))
 
     scope = (os.environ.get("LOCO_SCOPE") or "nationwide").strip().lower()
-    if wfs is None and tfr_list is None:
+    if wfs is None and tfr_list is None and not has_nsufr:
         return {
             "data": {
                 "feed_status": "error",
@@ -463,6 +557,8 @@ def collect_tfrs(lat: float, lon: float, force_refresh: bool = False) -> dict[st
                 "ops_radius_nm": 25.0,
                 "regional_radius_nm": 150.0,
                 "inside_active_tfr": False,
+                "inside_nsufr": False,
+                "active_nsufr_hits": [],
                 "within_5nm_buffer": False,
                 "nearest_tfr_nm": None,
                 "ops_area_tfrs": [],
@@ -472,7 +568,7 @@ def collect_tfrs(lat: float, lon: float, force_refresh: bool = False) -> dict[st
             "cached": cached,
         }
 
-    analyzed = analyze_tfrs(lat, lon, wfs, tfr_list, ops_radius_nm=25.0, scope=scope)
+    analyzed = analyze_tfrs(lat, lon, wfs, tfr_list, ops_radius_nm=25.0, scope=scope, nsufr_data=nsufr_data)
     analyzed["feed_status"] = "degraded" if errors else "ok"
     if errors:
         analyzed["error"] = "; ".join(errors)

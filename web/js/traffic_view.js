@@ -1,8 +1,8 @@
 /** Live Airspace & Manned Aircraft Traffic Map (FlightAware-style ADS-B + Airplanes.live embed) */
 
-import { fetchLiveTraffic } from "./api.js?v=88";
-import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=88";
-import { escapeHtml } from "./weather_view.js?v=88";
+import { fetchLiveTraffic } from "./api.js?v=89";
+import { getDefaultFallbackCoords, isStandalonePwaRuntime } from "./scope.js?v=89";
+import { escapeHtml } from "./weather_view.js?v=89";
 
 const NM_TO_METERS = 1852.0;
 const INITIAL_LOC = getDefaultFallbackCoords();

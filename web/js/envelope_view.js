@@ -1,6 +1,6 @@
 /** Aircraft Envelope & Winds Panel (Safety-Critical Operating Limits vs. Live Telemetry) */
 
-import { escapeHtml } from "./weather_view.js?v=88";
+import { escapeHtml } from "./weather_view.js?v=89";
 
 const COMPACT_STORAGE_KEY = "uas_loco_envelope_compact_v1";
 

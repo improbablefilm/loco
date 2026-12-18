@@ -149,6 +149,7 @@ function buildSituationExplainer({
 
   let tfrTxt;
   if (!tfrSummary || tfrSummary.feed_status === "error") tfrTxt = "TFR feed requires manual verification";
+  else if (tfrSummary.inside_nsufr) tfrTxt = "coordinates lie INSIDE a 14 CFR 99.7 National Security UAS Flight Restriction (National Defense Airspace — all UAS operations prohibited without prior agency coordination)";
   else if (tfrSummary.inside_active_tfr) tfrTxt = "coordinates lie inside an active TFR";
   else if (tfrSummary.within_5nm_buffer) tfrTxt = `an active TFR sits ${tfrSummary.nearest_tfr_nm} NM away (within 5 NM buffer)`;
   else tfrTxt = "TFRs are clear within 25 NM";
@@ -389,6 +390,24 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
     tfrValue = "UNVERIFIED";
     tfrDetail = "Live FAA TFR feed unavailable — verify manually on tfr.faa.gov.";
     tfrPts = 15;
+  } else if (tfrSummary.inside_nsufr) {
+    const hit = (tfrSummary.active_nsufr_hits || [])[0] || {};
+    const isProhibited = hit.category === "PROHIBITED";
+    tfrStatus = "NO-GO";
+    tfrValue = isProhibited ? "PROHIBITED" : "99.7 SSI";
+    const nid = hit.notam_id || "NSUFR";
+    const relTxt = hit.related_notam ? ` (FDC ${hit.related_notam})` : "";
+    const flTxt = `${hit.floor || "Surface"}–${hit.ceiling || "400 ft AGL"}`;
+    const propTxt = hit.proponent || "DOD / DHS";
+    const pocTxt = hit.poc || "See FAA Domestic Notice / tfr.faa.gov";
+    const head = isProhibited
+      ? "FAA Prohibited Area"
+      : "14 CFR § 99.7 National Defense Airspace / Special Security Instructions (SSI)";
+    tfrDetail =
+      `Coordinates lie INSIDE ${head} ${nid}${relTxt} (${flTxt}, ${propTxt}). ` +
+      `Prior coordination required — POC: ${pocTxt}. ` +
+      "Statutory enforcement notice: 49 U.S.C. § 40103(b)(3); 10 U.S.C. § 130i / 6 U.S.C. § 124n.";
+    tfrPts = 100;
   } else if (tfrSummary.inside_active_tfr) {
     tfrStatus = "NO-GO";
     tfrValue = "INSIDE TFR";
@@ -548,6 +567,7 @@ export function evaluatePart107({ metar, taf, nws, tfrSummary, airspace, solar, 
   riskPoints.airspace = airPts;
 
   const caps = [400];
+  if (tfrSummary && (tfrSummary.inside_active_tfr || tfrSummary.inside_nsufr)) caps.push(0);
   if (minCloudMaxAlt !== null) caps.push(Math.max(0, minCloudMaxAlt));
   if ((aloftStatus === "approved" || aloftStatus === "sgi") && aloftCeilingFt !== null) {
     caps.push(Math.max(0, aloftCeilingFt));

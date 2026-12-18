@@ -77,6 +77,12 @@ class PwaBuildAndEngineTests(unittest.TestCase):
         self.assertIn("ceiling_ft:", geo_js)
         self.assertIn("airport_id:", geo_js)
         self.assertIn("CLASS IN ('B','C','D') OR (CLASS='E' AND LOWER_VAL=0)", geo_js)
+        self.assertIn("DoD_Mar_13", geo_js)
+        self.assertIn("Part_Time_National_Security_UAS_Flight_Restrictions", geo_js)
+        self.assertIn("Prohibited_Areas", geo_js)
+
+        tfr_js = (ROOT / "web" / "js" / "tfr_view.js").read_text(encoding="utf-8")
+        self.assertIn("NATIONAL DEFENSE AIRSPACE", tfr_js)
 
         pwa_backend_js = (ROOT / "web" / "js" / "engine" / "pwa_backend.js").read_text(encoding="utf-8")
         self.assertIn("airspace_v5:${lat.toFixed(4)}:${lon.toFixed(4)}", pwa_backend_js)
@@ -98,14 +104,14 @@ class PwaBuildAndEngineTests(unittest.TestCase):
                 self.assertIn(sym, text, f"{filename} missing export {sym}")
             rel_imports = re.findall(r'from\s+"(\.\.?/[^"]+)"', text)
             for target in rel_imports:
-                self.assertTrue(target.endswith(".js?v=88"), f"{filename} invalid relative import: {target}")
+                self.assertTrue(target.endswith(".js?v=89"), f"{filename} invalid relative import: {target}")
 
     def test_static_about_and_privacy_pages(self):
         for rel in ("web/pages/privacy.html", "web/pages/about.html"):
             p = ROOT / rel
             self.assertTrue(p.exists(), f"Missing {rel}")
             html = p.read_text(encoding="utf-8")
-            self.assertIn('/css/styles.css?v=88', html)
+            self.assertIn('/css/styles.css?v=89', html)
             self.assertIn("runloco.org", html.lower())
             self.assertIn("shot@improbablefilm.com", html.lower())
             self.assertNotIn("fonts.googleapis.com", html)
@@ -120,7 +126,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
         out = transform_index_html(sample_with_local)
         self.assertIn('<meta name="loco-scope" content="nationwide">', out)
         self.assertIn('<meta name="loco-runtime" content="pwa">', out)
-        self.assertIn('/js/pwa_bundle_config.js?v=88', out)
+        self.assertIn('/js/pwa_bundle_config.js?v=89', out)
         self.assertNotIn("local-banner", out)
 
     def test_build_script_outputs_and_ephemeral_http_smoke(self):
@@ -132,8 +138,8 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('<meta name="loco-scope" content="nationwide">', index_html)
             self.assertIn('<meta name="loco-runtime" content="pwa">', index_html)
-            self.assertIn('/js/pwa_bundle_config.js?v=88', index_html)
-            self.assertIn('/js/sw_register.js?v=88', index_html)
+            self.assertIn('/js/pwa_bundle_config.js?v=89', index_html)
+            self.assertIn('/js/sw_register.js?v=89', index_html)
 
             headers_txt = (dist_dir / "_headers").read_text(encoding="utf-8")
             self.assertIn("/\n  Cache-Control: no-cache, no-store, must-revalidate", headers_txt)
@@ -145,7 +151,7 @@ class PwaBuildAndEngineTests(unittest.TestCase):
             self.assertNotIn("fonts.googleapis.com", headers_txt)
 
             manifest_data = json.loads((dist_dir / "js" / "asset_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest_data["cache_name"], "uas-part107-v88")
+            self.assertEqual(manifest_data["cache_name"], "uas-part107-v89")
             self.assertIn("/js/pwa_bundle_config.js", manifest_data["assets"])
             self.assertIn("/robots.txt", manifest_data["assets"])
             self.assertIn("/favicon.ico", manifest_data["assets"])

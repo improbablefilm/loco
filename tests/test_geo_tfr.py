@@ -171,6 +171,137 @@ class TestGeoTfr(unittest.TestCase):
         self.assertEqual(len(res["map_features"]["features"]), 1)
         self.assertEqual(res["map_features"]["features"][0]["properties"]["state"], "CO")
 
+    def test_nsufr_fdc_crosslink_part_time_and_prohibited_area(self):
+        # 1. Permanent CBP border NSUFR (20261016-DHS-ZHU-3) cross-linked to FDC 6/1207
+        border_poly = {
+            "type": "Polygon",
+            "coordinates": [[[-97.6, 25.85], [-97.4, 25.85], [-97.4, 25.95], [-97.6, 25.95], [-97.6, 25.85]]],
+        }
+        tfr_list = [
+            {
+                "notam_id": "6/1207",
+                "type": "SECURITY",
+                "facility": "ZHU",
+                "state": "TX",
+                "description": "U.S MEXICO BORDER, TX, Friday, December 4, 2026 through Saturday, November 13, 2027 UTC",
+            }
+        ]
+        nsufr_inside = {
+            "point_hits": [
+                {
+                    "_source": "nsufr",
+                    "attributes": {
+                        "OBJECTID": 2290,
+                        "Proponent": "DHS",
+                        "Branch": "CBP",
+                        "Base": "ZHU",
+                        "Facility": "3",
+                        "State": "TX",
+                        "FAA_ID": "20261016-DHS-ZHU-3",
+                        "POC": "SWBDRONEZONEWAIVERS@CBP.DHS.GOV CBP AT 951-570-4185",
+                        "Floor": "Surface",
+                        "Ceiling": "400' AGL",
+                    },
+                }
+            ],
+            "bbox_features": [
+                {
+                    "_source": "nsufr",
+                    "type": "Feature",
+                    "geometry": border_poly,
+                    "properties": {
+                        "OBJECTID": 2290,
+                        "Proponent": "DHS",
+                        "Branch": "CBP",
+                        "Base": "ZHU",
+                        "Facility": "3",
+                        "State": "TX",
+                        "FAA_ID": "20261016-DHS-ZHU-3",
+                        "POC": "SWBDRONEZONEWAIVERS@CBP.DHS.GOV CBP AT 951-570-4185",
+                        "Floor": "Surface",
+                        "Ceiling": "400' AGL",
+                    },
+                }
+            ],
+        }
+        res_in = analyze_tfrs(25.9017, -97.4975, None, tfr_list, nsufr_data=nsufr_inside)
+        self.assertTrue(res_in["inside_nsufr"])
+        self.assertTrue(res_in["inside_active_tfr"])
+        hit = res_in["active_nsufr_hits"][0]
+        self.assertEqual(hit["notam_id"], "20261016-DHS-ZHU-3")
+        self.assertEqual(hit["related_notam"], "6/1207")
+        self.assertIn("SWBDRONEZONEWAIVERS@CBP.DHS.GOV", hit["poc"])
+        self.assertEqual(len(res_in["map_features"]["features"]), 1)
+        self.assertTrue(res_in["map_features"]["features"][0]["properties"]["is_nsufr"])
+
+        # 2. Nearby border proximity (~2 NM north) => within_5nm_buffer True, inside_nsufr False
+        nsufr_near = {"point_hits": [], "bbox_features": nsufr_inside["bbox_features"]}
+        res_near = analyze_tfrs(25.985, -97.4975, None, tfr_list, nsufr_data=nsufr_near)
+        self.assertFalse(res_near["inside_nsufr"])
+        self.assertTrue(res_near["within_5nm_buffer"])
+
+        # 3. Part-Time NSUFR: expired skipped, active triggers inside_nsufr
+        now_ms = 1800000000000
+        pt_data = {
+            "point_hits": [
+                {
+                    "_source": "part_time_nsufr",
+                    "attributes": {
+                        "OBJECTID": 1,
+                        "FAA_ID": "PT-EXPIRED",
+                        "Proponent": "DOD",
+                        "Branch": "USA",
+                        "Floor": "Surface",
+                        "Ceiling": "400' AGL",
+                        "ALERTTIME": now_ms - 50000,
+                        "ACTIVETIME": now_ms - 40000,
+                        "ENDTIME": now_ms - 1000,
+                    },
+                },
+                {
+                    "_source": "part_time_nsufr",
+                    "attributes": {
+                        "OBJECTID": 2,
+                        "FAA_ID": "PT-ACTIVE",
+                        "Proponent": "DOD",
+                        "Branch": "USA",
+                        "Floor": "Surface",
+                        "Ceiling": "400' AGL",
+                        "ALERTTIME": now_ms - 50000,
+                        "ACTIVETIME": now_ms - 1000,
+                        "ENDTIME": now_ms + 60000,
+                    },
+                },
+            ],
+            "bbox_features": [],
+        }
+        res_pt = analyze_tfrs(38.0, -122.0, None, [], nsufr_data=pt_data, now_ms=now_ms)
+        self.assertTrue(res_pt["inside_nsufr"])
+        self.assertEqual([h["notam_id"] for h in res_pt["active_nsufr_hits"]], ["PT-ACTIVE"])
+
+        # 4. Prohibited Area (e.g., P-56) => category PROHIBITED, inside_nsufr True
+        proh_data = {
+            "point_hits": [
+                {
+                    "_source": "prohibited",
+                    "attributes": {
+                        "OBJECTID": 9,
+                        "NAME": "P-56",
+                        "TYPE_CODE": "P",
+                        "CITY": "WASHINGTON",
+                        "STATE": "DC",
+                        "UPPER_VAL": "18000",
+                        "UPPER_UOM": "FT",
+                        "UPPER_CODE": "MSL",
+                    },
+                }
+            ],
+            "bbox_features": [],
+        }
+        res_p = analyze_tfrs(38.8977, -77.0365, None, [], nsufr_data=proh_data)
+        self.assertTrue(res_p["inside_nsufr"])
+        self.assertEqual(res_p["active_nsufr_hits"][0]["category"], "PROHIBITED")
+
 
 if __name__ == "__main__":
     unittest.main()

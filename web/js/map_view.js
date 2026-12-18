@@ -1,7 +1,7 @@
 /** Dual-Mode Tactical Map: Local Leaflet Airspace & TFR Map (Default) + Official FAA "Visualize It" ArcGIS Experience */
 
-import { getDefaultFallbackCoords } from "./scope.js?v=88";
-import { escapeHtml } from "./weather_view.js?v=88";
+import { getDefaultFallbackCoords } from "./scope.js?v=89";
+import { escapeHtml } from "./weather_view.js?v=89";
 
 const NM_TO_METERS = 1852.0;
 const FAA_EXPERIENCE_BASE = "https://experience.arcgis.com/experience/e6e8b84c6f1144f69a30f9632ebe4352";
@@ -329,13 +329,22 @@ function renderLeafletMap(brief) {
     .bindTooltip("5 NM TFR Buffer")
     .addTo(ringsGroup);
 
-  // 4. FAA TFR Polygons
+  // 4. FAA TFR, 14 CFR § 99.7 NSUFR & Prohibited Area Polygons
   const mapFc = brief?.tfr?.map_features;
   const tfrCount = mapFc?.features?.length || 0;
   if (mapFc && tfrCount > 0) {
     L.geoJSON(mapFc, {
       style: (feat) => {
         const p = feat.properties || {};
+        if (p.is_nsufr) {
+          const nsufrColor = p.inside ? "#991b1b" : "#b91c1c";
+          return {
+            color: nsufrColor,
+            weight: p.inside ? 3 : 2.2,
+            fillColor: nsufrColor,
+            fillOpacity: p.inside ? 0.35 : 0.2,
+          };
+        }
         const color = p.inside ? "#b91c1c" : p.in_ops_area ? "#d97706" : "#7c3aed";
         return {
           color,
@@ -346,6 +355,24 @@ function renderLeafletMap(brief) {
       },
       onEachFeature: (feat, layer) => {
         const p = feat.properties || {};
+        if (p.is_nsufr) {
+          const heading = p.category === "PROHIBITED"
+            ? "FAA Prohibited Area"
+            : "14 CFR § 99.7 National Security UAS Flight Restriction";
+          const notamLine = p.related_notam
+            ? `FDC NOTAM: <a href="${escapeHtml(p.detail_url || `https://tfr.faa.gov/tfr3/?page=detail_${String(p.related_notam).replace(/\//g, "_")}`)}" target="_blank" rel="noopener"><strong>FDC ${escapeHtml(p.related_notam)} ↗</strong></a><br>`
+            : "";
+          layer.bindPopup(
+            `<strong>${heading}</strong><br>` +
+              `FAA_ID: <span class="mono"><strong>${escapeHtml(p.notam_id)}</strong></span><br>` +
+              notamLine +
+              `Proponent: ${escapeHtml(p.proponent || "DOD / DHS")}<br>` +
+              `Altitude: <span class="mono">${escapeHtml(p.floor || "Surface")} → ${escapeHtml(p.ceiling || "400' AGL")}</span><br>` +
+              `Distance: ${p.inside ? "<strong>INSIDE (0 NM)</strong>" : `${p.distance_nm ?? "--"} NM`}<br>` +
+              `<strong>Waiver / Deconfliction POC:</strong> ${escapeHtml(p.poc || "See tfr.faa.gov")}`
+          );
+          return;
+        }
         layer.bindPopup(
           `<strong>TFR ${escapeHtml(p.notam_id)}</strong> (${escapeHtml(p.category)})<br>` +
             `Distance: ${p.inside ? "<strong>INSIDE (0 NM)</strong>" : `${p.distance_nm ?? "--"} NM`}<br>` +

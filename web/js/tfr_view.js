@@ -1,6 +1,6 @@
 /** Compact FAA TFR Tracker (<=25 NM Ops Area + Collapsible Regional/National Awareness) & 14 CFR 99.7 */
 
-import { escapeHtml, statusTagClass } from "./weather_view.js?v=88";
+import { escapeHtml, statusTagClass } from "./weather_view.js?v=89";
 
 let currentFilter = "ALL";
 let currentAwarenessTab = "REGIONAL"; // "REGIONAL" | "NATIONAL"
@@ -30,13 +30,36 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
     countEl.textContent = `${tfr.total_national_tfrs} National · ${regionalAll.length} Nearby`;
   }
 
+  const nsufrHits = tfr.active_nsufr_hits || [];
+  const nsufrBannerHtml = nsufrHits.length
+    ? `<div class="alert-banner" style="margin:0 0 10px; border-left:4px solid #991b1b; background:#fef2f2; color:#7f1d1d;">
+        <div style="font-weight:800; letter-spacing:0.04em; margin-bottom:4px;">NATIONAL DEFENSE AIRSPACE — 14 CFR § 99.7 UAS PROHIBITED (NO-GO)</div>
+        ${nsufrHits
+          .map((h) => {
+            const notamLink = h.related_notam
+              ? ` · <a href="${escapeHtml(h.detail_url || `https://tfr.faa.gov/tfr3/?page=detail_${String(h.related_notam).replace(/\//g, "_")}`)}" target="_blank" rel="noopener" style="color:#991b1b; font-weight:700;">FDC ${escapeHtml(h.related_notam)} ↗</a>`
+              : "";
+            return `<div style="margin-top:4px; font-size:12px;">
+              <strong>${escapeHtml(h.notam_id)}</strong>${notamLink}
+              · ${escapeHtml(h.proponent || "DOD / DHS")}
+              · <span class="mono">${escapeHtml(h.floor || "Surface")} → ${escapeHtml(h.ceiling || "400' AGL")}</span><br>
+              <strong>Waiver / Deconfliction POC:</strong> ${escapeHtml(h.poc || "See FAA Domestic Notice / tfr.faa.gov")}
+            </div>`;
+          })
+          .join("")}
+        <div style="margin-top:6px; font-size:11px; color:#7f1d1d;">
+          Unauthorized UAS are subject to interception, disruption, seizure, or destruction under 49 U.S.C. § 40103(b)(3), 10 U.S.C. § 130i, and 6 U.S.C. § 124n. Prior agency approval is required.
+        </div>
+      </div>`
+    : "";
+
   const ops = tfr.ops_area_tfrs || [];
   const opsHtml = ops.length
     ? `
       <div class="table-scroll">
         <table>
           <thead>
-            <tr><th>NOTAM</th><th>Type</th><th>Distance</th><th>Description</th></tr>
+            <tr><th>NOTAM / ID</th><th>Type</th><th>Distance</th><th>Description</th></tr>
           </thead>
           <tbody>
             ${ops
@@ -46,12 +69,18 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
                   : t.distance_nm <= 5
                   ? `<span class="tag tag-caution">${t.distance_nm} NM</span>`
                   : `<span class="tag tag-info">${t.distance_nm} NM</span>`;
+                const typeLabel = t.category === "PROHIBITED" ? "PROHIBITED" : t.is_nsufr ? "99.7 SSI" : t.category;
+                const typeCls = t.category === "PROHIBITED" || t.is_nsufr ? "tag-danger" : "tag-info";
+                const relLink = t.related_notam
+                  ? `<div><a href="${escapeHtml(t.detail_url || `https://tfr.faa.gov/tfr3/?page=detail_${String(t.related_notam).replace(/\//g, "_")}`)}" target="_blank" rel="noopener" class="mono" style="font-size:11px;">FDC ${escapeHtml(t.related_notam)} ↗</a></div>`
+                  : "";
+                const pocLine = t.poc ? `<div class="muted" style="font-size:11px;"><strong>POC:</strong> ${escapeHtml(t.poc)}</div>` : "";
                 return `
                   <tr>
-                    <td class="mono"><strong>${escapeHtml(t.notam_id)}</strong></td>
-                    <td><span class="tag tag-info">${escapeHtml(t.category)}</span></td>
+                    <td class="mono"><strong>${escapeHtml(t.notam_id)}</strong>${relLink}</td>
+                    <td><span class="tag ${typeCls}">${escapeHtml(typeLabel)}</span></td>
                     <td>${badge}</td>
-                    <td>${escapeHtml(t.title)}</td>
+                    <td>${escapeHtml(t.title)}${pocLine}</td>
                   </tr>`;
               })
               .join("")}
@@ -60,7 +89,7 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
       </div>`
     : `<div class="comparison-note" style="border-left-color: var(--success);"><strong>Ops Area (≤ 25 NM):</strong> CLEAR — No active TFRs within 25 NM of coordinates.</div>`;
 
-  const filters = ["ALL", "SECURITY", "VIP", "HAZARD", "SPACE_OPS", "STADIUM", "PERMANENT"];
+  const filters = ["ALL", "SECURITY", "PROHIBITED", "VIP", "HAZARD", "SPACE_OPS", "STADIUM", "PERMANENT"];
   if (!filters.includes(currentFilter)) currentFilter = "ALL";
 
   const activeSourceList = currentAwarenessTab === "NATIONAL" ? nationalAll : regionalAll;
@@ -115,6 +144,7 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
     : `Regional / National TFRs (${regionalAll.length} nearby) ▾`;
 
   container.innerHTML = `
+    ${nsufrBannerHtml}
     ${opsHtml}
 
     <label class="toggle-row">
@@ -124,9 +154,9 @@ export function renderTfrPanel(tfr, overrides, onOverrideChange) {
 
     <div class="tfr-embedded-footer">
       <div class="muted" style="font-size:11.5px;">
-        Source: <a href="https://tfr.faa.gov" target="_blank" rel="noopener">tfr.faa.gov</a> ·
+        Source: <a href="https://tfr.faa.gov" target="_blank" rel="noopener">tfr.faa.gov</a> · FAA NSUFR (14 CFR 99.7) ·
         <span class="tag ${statusTagClass(tfr.inside_active_tfr ? "NO-GO" : tfr.within_5nm_buffer ? "CAUTION" : "GO")}">${
-          tfr.inside_active_tfr ? "INSIDE TFR" : tfr.within_5nm_buffer ? "BUFFER ≤ 5 NM" : "CLEAR"
+          tfr.inside_nsufr ? "99.7 NO-GO" : tfr.inside_active_tfr ? "INSIDE TFR" : tfr.within_5nm_buffer ? "BUFFER ≤ 5 NM" : "CLEAR"
         }</span>
       </div>
       <button type="button" id="btn-toggle-tfr-list" class="btn btn-secondary btn-sm">${escapeHtml(toggleBtnText)}</button>

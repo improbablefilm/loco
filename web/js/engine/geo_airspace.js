@@ -3,13 +3,19 @@
  * Browser ES module port of core/geo_tfr.py, core/airspace.py, and core/traffic.py.
  */
 
-import * as db from "../db.js?v=88";
-import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=88";
+import * as db from "../db.js?v=89";
+import { bearingCardinal, compassBearingDeg, formatCoords, haversineNm } from "./coords.js?v=89";
 
 const UASFM_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query";
 const CLASS_AIRSPACE_URL =
   "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Class_Airspace/FeatureServer/0/query";
+const NSUFR_URL =
+  "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/DoD_Mar_13/FeatureServer/0/query";
+const PART_TIME_NSUFR_URL =
+  "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Part_Time_National_Security_UAS_Flight_Restrictions/FeatureServer/0/query";
+const PROHIBITED_URL =
+  "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Prohibited_Areas/FeatureServer/0/query";
 
 const TRAFFIC_MEM_CACHE = new Map();
 let ADSB_COOLDOWN_UNTIL_MS = 0;
@@ -120,12 +126,12 @@ export function distanceToGeometryNm(lat, lon, geometry) {
 
 export function classifyTfrCategory(legal = "", title = "") {
   const blob = `${legal || ""} ${title || ""}`.toUpperCase();
-  if (blob.includes("STADIUM") || blob.includes("99.7") || blob.includes("SPORTING")) return "STADIUM";
+  if (blob.includes("STADIUM") || blob.includes("SPORTING") || blob.includes("SPORT")) return "STADIUM";
   if (blob.includes("VIP") || blob.includes("POTUS") || blob.includes("VPOTUS") || blob.includes("91.141")) return "VIP";
   if (blob.includes("SPACE") || blob.includes("ROCKET") || blob.includes("LAUNCH") || blob.includes("91.143")) return "SPACE OPS";
   if (blob.includes("THEME PARK") || blob.includes("PERMANENT")) return "PERMANENT";
   if (blob.includes("HAZARD") || blob.includes("FIRE") || blob.includes("DISASTER") || blob.includes("91.137")) return "HAZARD";
-  if (blob.includes("SECURITY") || blob.includes("99.7") || blob.includes("NATIONAL DEFENSE")) return "SECURITY";
+  if (blob.includes("SECURITY") || blob.includes("99.7") || blob.includes("NATIONAL DEFENSE") || blob.includes("BORDER")) return "SECURITY";
   return "OTHER";
 }
 
@@ -133,7 +139,203 @@ function normalizeNotamId(raw = "") {
   return String(raw || "").trim().toUpperCase().replace(/^FDC\s+/i, "");
 }
 
-export function analyzeTfrs(lat, lon, wfsGeojson, tfrList = null, { opsRadiusNm = 25.0, scope = "nationwide", regionalRadiusNm = 150.0 } = {}) {
+function findRelatedNotam(props, metaById, seenIds) {
+  const baseVal = String(props?.Base || "").trim().toUpperCase();
+  const branch = String(props?.Branch || "").trim().toUpperCase();
+  const stateRaw = String(props?.State || "").trim().toUpperCase();
+  const states = new Set(stateRaw.split(",").map((s) => s.trim()).filter(Boolean));
+
+  let bestNid = null;
+  let bestDesc = "";
+  for (const [nid, meta] of metaById.entries()) {
+    if (seenIds.has(nid)) continue;
+    const mType = String(meta?.type || "").toUpperCase();
+    const mFac = String(meta?.facility || "").trim().toUpperCase();
+    const mState = String(meta?.state || "").trim().toUpperCase();
+    const mDesc = String(meta?.description || "");
+    const mDescU = mDesc.toUpperCase();
+    if (!mType.includes("SECURITY") && !mDescU.includes("99.7") && !mDescU.includes("BORDER")) continue;
+    if (mFac && baseVal && mFac === baseVal && mState && states.has(mState)) {
+      bestNid = nid;
+      bestDesc = mDesc;
+      break;
+    }
+    if (mDescU.includes("BORDER") && branch === "CBP" && mState && states.has(mState)) {
+      bestNid = nid;
+      bestDesc = mDesc;
+    }
+  }
+  if (bestNid) {
+    return {
+      relatedNotam: bestNid,
+      detailUrl: `https://tfr.faa.gov/tfr3/?page=detail_${bestNid.replace(/\//g, "_")}`,
+      relatedDesc: bestDesc,
+    };
+  }
+  return { relatedNotam: null, detailUrl: null, relatedDesc: "" };
+}
+
+function normalizeSecurityRecords(lat, lon, nsufrData, metaById, seenIds, opsRadiusNm, regionalRadiusNm, nowMs = Date.now()) {
+  if (!nsufrData) return { entries: [], mapFeatures: [] };
+  const merged = new Map();
+
+  const recordKey = (props, source) => {
+    const ident = String(props?.FAA_ID || props?.NAME || props?.GLOBAL_ID || props?.OBJECTID || "").trim();
+    return ident ? `${source}:${ident}` : "";
+  };
+
+  for (const item of nsufrData.point_hits || []) {
+    const source = String(item?._source || item?.properties?._source || "nsufr");
+    const props = item?.attributes || item?.properties || item || {};
+    const key = recordKey(props, source);
+    if (!key) continue;
+    merged.set(key, { source, props: { ...props }, geom: null, pointHit: true });
+  }
+
+  for (const feat of nsufrData.bbox_features || []) {
+    const source = String(feat?._source || feat?.properties?._source || "nsufr");
+    const props = feat?.properties || feat?.attributes || {};
+    const geom = feat?.geometry || null;
+    const key = recordKey(props, source);
+    if (!key) continue;
+    const prev = merged.get(key);
+    if (prev) {
+      prev.geom = geom || prev.geom;
+      prev.props = { ...props, ...prev.props };
+    } else {
+      merged.set(key, { source, props: { ...props }, geom, pointHit: false });
+    }
+  }
+
+  const entries = [];
+  const mapFeatures = [];
+
+  for (const rec of merged.values()) {
+    const { source, props, geom, pointHit } = rec;
+    let upcoming = false;
+
+    if (source === "part_time_nsufr" || ("ACTIVETIME" in props && "ENDTIME" in props)) {
+      const activeMs = Number(props.ACTIVETIME);
+      const endMs = Number(props.ENDTIME);
+      const alertMs = Number(props.ALERTTIME);
+      if (Number.isFinite(endMs) && endMs < nowMs) continue;
+      const isActive = Number.isFinite(activeMs) && Number.isFinite(endMs) && activeMs <= nowMs && nowMs <= endMs;
+      const isUpcoming = Number.isFinite(alertMs) && Number.isFinite(activeMs) && alertMs <= nowMs && nowMs < activeMs;
+      if (!isActive && !isUpcoming) continue;
+      upcoming = !isActive;
+    }
+
+    let category;
+    let notamId;
+    let proponent;
+    let floorTxt;
+    let ceilingTxt;
+    let poc;
+    let state;
+    let title;
+    let legal;
+    let relatedNotam = null;
+    let detailUrl = null;
+
+    if (source === "prohibited" || String(props.TYPE_CODE || "").trim().toUpperCase() === "P") {
+      category = "PROHIBITED";
+      notamId = String(props.NAME || props.OBJECTID || "PROHIBITED").trim();
+      proponent = "FAA Prohibited Area";
+      floorTxt = "Surface";
+      const upperVal = props.UPPER_VAL;
+      const upperUom = String(props.UPPER_UOM || "FT").trim();
+      const upperCode = String(props.UPPER_CODE || "MSL").trim();
+      ceilingTxt = upperVal !== null && upperVal !== undefined && String(upperVal).trim() !== ""
+        ? `${upperVal} ${upperUom} ${upperCode}`.trim()
+        : "Unlim";
+      poc = "FAA / Controlling Agency (14 CFR § 91.133 — Flight Prohibited)";
+      const city = String(props.CITY || "").trim();
+      state = String(props.STATE || "").trim().toUpperCase();
+      title = `Prohibited Area ${notamId}${city || state ? ` — ${city}, ${state}` : ""}`;
+      legal = "14 CFR 91.133";
+    } else {
+      category = "SECURITY";
+      notamId = String(props.FAA_ID || props.Facility || props.Base || "NSUFR").trim();
+      proponent = [props.Proponent, props.Branch].map((v) => String(v || "").trim()).filter(Boolean).join(" / ") || "DOD / DHS";
+      floorTxt = String(props.Floor || "Surface").trim();
+      ceilingTxt = String(props.Ceiling || "400' AGL").trim();
+      poc = String(props.POC || "").trim();
+      state = String(props.State || "").trim().toUpperCase();
+      const rel = findRelatedNotam(props, metaById, seenIds);
+      relatedNotam = rel.relatedNotam;
+      detailUrl = rel.detailUrl;
+      const titleBase = [props.Base, props.Facility].map((v) => String(v || "").trim()).filter(Boolean).join(" ") || notamId;
+      title = rel.relatedDesc
+        ? `14 CFR § 99.7 NSUFR — ${rel.relatedDesc}`
+        : `14 CFR § 99.7 National Security UAS Flight Restriction (${titleBase})`;
+      if (upcoming) title = `[UPCOMING] ${title}`;
+      legal = "14 CFR 99.7 SSI";
+    }
+
+    const insideGeom = Boolean(pointHit || (geom !== null && pointInGeometry(lat, lon, geom)));
+    const inside = insideGeom && !upcoming;
+    const distNm = insideGeom ? 0.0 : geom !== null ? distanceToGeometryNm(lat, lon, geom) : null;
+    const inOps = inside || (distNm !== null && distNm <= opsRadiusNm);
+    const inRegion = inside || (distNm !== null && distNm <= regionalRadiusNm);
+
+    entries.push({
+      notam_id: notamId,
+      state,
+      facility: String(props.Base || "").trim().toUpperCase(),
+      title,
+      legal,
+      category,
+      last_modified: null,
+      inside,
+      distance_nm: distNm,
+      in_ops_area: inOps,
+      in_regional_area: inRegion,
+      has_geometry: geom !== null,
+      is_nsufr: true,
+      upcoming,
+      proponent,
+      floor: floorTxt,
+      ceiling: ceilingTxt,
+      poc,
+      related_notam: relatedNotam,
+      detail_url: detailUrl,
+    });
+
+    if (geom !== null && (inOps || inRegion)) {
+      mapFeatures.push({
+        type: "Feature",
+        geometry: geom,
+        properties: {
+          notam_id: notamId,
+          state,
+          title,
+          category,
+          inside,
+          distance_nm: distNm,
+          in_ops_area: inOps,
+          is_nsufr: true,
+          upcoming,
+          proponent,
+          floor: floorTxt,
+          ceiling: ceilingTxt,
+          poc,
+          related_notam: relatedNotam,
+          detail_url: detailUrl,
+        },
+      });
+    }
+  }
+
+  return { entries, mapFeatures };
+}
+
+export function analyzeTfrs(
+  lat,
+  lon,
+  wfsGeojson,
+  tfrList = null,
+  { opsRadiusNm = 25.0, scope = "nationwide", regionalRadiusNm = 150.0, nsufrData = null, nowMs = Date.now() } = {}
+) {
   const scopeNorm = String(scope || "nationwide").trim().toLowerCase();
   const metaById = new Map();
   if (Array.isArray(tfrList)) {
@@ -222,6 +424,10 @@ export function analyzeTfrs(lat, lon, wfsGeojson, tfrList = null, { opsRadiusNm 
     });
   }
 
+  const sec = normalizeSecurityRecords(lat, lon, nsufrData, metaById, seenIds, opsRadiusNm, regionalRadiusNm, nowMs);
+  allTfrs.push(...sec.entries);
+  mapFeaturesRaw.push(...sec.mapFeatures);
+
   const sortFn = (a, b) => {
     const ia = a.inside ? 0 : 1;
     const ib = b.inside ? 0 : 1;
@@ -236,8 +442,10 @@ export function analyzeTfrs(lat, lon, wfsGeojson, tfrList = null, { opsRadiusNm 
   const regionalTfrs = allTfrs.filter((t) => t.in_regional_area).sort(sortFn);
   const nationalTfrs = [...allTfrs].sort(sortFn).slice(0, 200);
 
+  const activeNsufrHits = allTfrs.filter((t) => t.inside && t.is_nsufr);
+  const insideNsufr = activeNsufrHits.length > 0;
   const insideAny = allTfrs.some((t) => t.inside);
-  const withinBuffer = allTfrs.some((t) => t.distance_nm !== null && t.distance_nm > 0.0 && t.distance_nm <= 5.0);
+  const withinBuffer = allTfrs.some((t) => t.distance_nm !== null && t.distance_nm > 0.0 && t.distance_nm <= 5.0 && !t.upcoming);
   const nearestVals = allTfrs.map((t) => t.distance_nm).filter((v) => v !== null);
   const nearestNm = nearestVals.length ? Math.min(...nearestVals) : null;
 
@@ -247,6 +455,8 @@ export function analyzeTfrs(lat, lon, wfsGeojson, tfrList = null, { opsRadiusNm 
     ops_radius_nm: opsRadiusNm,
     regional_radius_nm: regionalRadiusNm,
     inside_active_tfr: insideAny,
+    inside_nsufr: insideNsufr,
+    active_nsufr_hits: activeNsufrHits,
     within_5nm_buffer: withinBuffer,
     nearest_tfr_nm: nearestNm,
     ops_area_tfrs: opsArea,
@@ -541,6 +751,51 @@ export async function queryFaaAirspace(lat, lon, radiusDeg = 0.25) {
   }
 
   return parseAirspacePayload(lat, lon, uasfmPayload, classPayload, uasfmBbox, classBbox, null);
+}
+
+export async function queryFaaSecurityRestrictions(lat, lon, radiusDeg = 0.42) {
+  const layers = [
+    ["nsufr", NSUFR_URL, "OBJECTID,FAA_ID,Proponent,Branch,Base,Facility,Airspace,Reason,State,POC,Floor,Ceiling"],
+    ["part_time_nsufr", PART_TIME_NSUFR_URL, "OBJECTID,FAA_ID,Proponent,Branch,Base,Facility,Airspace,Reason,State,POC,Floor,Ceiling,ALERTTIME,ACTIVETIME,ENDTIME,ALERTYPE"],
+    ["prohibited", PROHIBITED_URL, "OBJECTID,GLOBAL_ID,NAME,TYPE_CODE,CITY,STATE,UPPER_VAL,UPPER_UOM,UPPER_CODE"],
+  ];
+
+  const ptPromises = layers.map(([source, baseUrl, fields]) =>
+    fetchJsonWithTimeout(`${baseUrl}?${pointQueryParams(lat, lon, fields)}`).then((data) =>
+      (data?.features || []).map((f) => ({
+        _source: source,
+        attributes: { ...(f.properties || f.attributes || {}), _source: source },
+      }))
+    )
+  );
+
+  const bbPromises = layers.map(([source, baseUrl, fields]) => {
+    const params = bboxQueryParams(lat, lon, radiusDeg, fields);
+    params.set("geometryPrecision", "4");
+    params.set("maxAllowableOffset", "0.0005");
+    params.set("resultRecordCount", "80");
+    return fetchJsonWithTimeout(`${baseUrl}?${params}`).then((data) =>
+      (data?.features || [])
+        .filter((f) => f && f.geometry)
+        .map((f) => ({
+          ...f,
+          _source: source,
+          properties: { ...(f.properties || {}), _source: source },
+        }))
+    );
+  });
+
+  const settled = await Promise.allSettled([...ptPromises, ...bbPromises]);
+  const pointHits = [];
+  const bboxFeatures = [];
+  settled.slice(0, layers.length).forEach((res) => {
+    if (res.status === "fulfilled") pointHits.push(...res.value);
+  });
+  settled.slice(layers.length).forEach((res) => {
+    if (res.status === "fulfilled") bboxFeatures.push(...res.value);
+  });
+
+  return { point_hits: pointHits, bbox_features: bboxFeatures };
 }
 
 // =========================================================================
