@@ -51,9 +51,10 @@
       <p>
         L.O.C.O. is open-source software released under the <strong>MIT License</strong>. The public Cloudflare
         Workers / Pages PWA (<a href="https://runloco.org">runloco.org</a>) runs with zero backend, direct browser-side
-        <strong>Airplanes.live</strong> traffic radar, and an embedded WebAssembly SQLite database, while running locally
-        via the standalone Python HTTP server included in the repository (<code>python3 server.py</code>) adds
-        offline/air-gapped field support and structured ADS-B JSON altitude tables.
+        <strong>Airplanes.live</strong> traffic radar, on-demand structured <strong>Nearby Manned Traffic</strong>
+        telemetry (<code>adsb.lol</code>), and an embedded WebAssembly SQLite database, while running locally via the
+        standalone Python HTTP server included in the repository (<code>python3 server.py</code>) adds offline/air-gapped
+        field support and continuous 30-second local ADS-B polling.
       </p>
       <p class="mono" style="font-size:0.82rem; color:var(--muted);">
         Source: <a href="https://github.com/improbablefilm/loco" target="_blank" rel="noopener">github.com/improbablefilm/loco</a>
